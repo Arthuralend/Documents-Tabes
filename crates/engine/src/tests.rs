@@ -8505,7 +8505,7 @@ fn new_documents_take_the_apps_first_line_indent() {
     run(&mut s, "text.insert", json!({"text": "Two"}));
     for path in s.doc.para_paths(StoryRef::Body) {
         let p = s.doc.para(StoryRef::Body, &path).unwrap();
-        assert!((p.props.indent_first.unwrap_or(0.0) - 28.3465).abs() < 0.01, "{:?}", p.props.indent_first);
+        assert!((p.props.indent_first.unwrap_or(0.0) - 35.4331).abs() < 0.01, "{:?}", p.props.indent_first);
     }
     // Write: the right margin is 1.5 cm; the others stay Word's.
     assert!((s.doc.last_section.margin_right - 42.52).abs() < 0.01, "{}", s.doc.last_section.margin_right);
@@ -8647,4 +8647,31 @@ fn increase_indent_aligns_the_red_line() {
     run(&mut w, "para.indent", json!({}));
     let p = w.doc.para(StoryRef::Body, &wordcraft_doc::Path(vec![0])).unwrap();
     assert!((w.doc.styles.resolve_para(&p.props).indent_first - 20.0).abs() < 0.01);
+}
+
+/// Write: Backspace at the start of a centred paragraph first brings it to the left on the red
+/// line, then takes the red line away.
+#[test]
+fn backspace_at_the_start_of_a_centred_paragraph_goes_to_the_red_line_then_the_margin() {
+    let mut s = s();
+    s.new_first_line_indent = Some(crate::NEW_FIRST_LINE_INDENT);
+    run(&mut s, "file.new", json!({}));
+    run(&mut s, "text.insert", json!({"text": "Заголовок"}));
+    run(&mut s, "para.align", json!({"value": "center"}));
+    run(&mut s, "caret.docStart", json!({}));
+    let props = |s: &Session| {
+        let p = s.doc.para(StoryRef::Body, &wordcraft_doc::Path(vec![0])).unwrap();
+        let r = s.doc.styles.resolve_para(&p.props);
+        (r.align, r.indent_first)
+    };
+    assert_eq!(props(&s).0, wordcraft_doc::props::Align::Center);
+    run(&mut s, "text.backspace", json!({}));
+    let (align, first) = props(&s);
+    assert_eq!(align, wordcraft_doc::props::Align::Left);
+    assert!((first - crate::NEW_FIRST_LINE_INDENT).abs() < 0.01, "on the red line: {first}");
+    run(&mut s, "text.backspace", json!({}));
+    let (align, first) = props(&s);
+    assert_eq!(align, wordcraft_doc::props::Align::Left);
+    assert!(first.abs() < 0.01, "at the margin: {first}");
+    assert_eq!(s.doc.plain_text(StoryRef::Body).trim(), "Заголовок");
 }

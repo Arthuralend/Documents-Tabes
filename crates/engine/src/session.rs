@@ -1510,8 +1510,8 @@ impl Session {
     }
 }
 
-/// Lexicon's first-line indent for new documents: 1 cm, in points.
-pub const NEW_FIRST_LINE_INDENT: f32 = wordcraft_geom::PT_PER_CM;
+/// Lexicon's first-line indent for new documents: 1.25 cm, in points.
+pub const NEW_FIRST_LINE_INDENT: f32 = wordcraft_geom::PT_PER_CM * 1.25;
 
 /// Lexicon: give a blank document's paragraphs a first-line indent (points, clamped), which new
 /// paragraphs typed after them carry on.

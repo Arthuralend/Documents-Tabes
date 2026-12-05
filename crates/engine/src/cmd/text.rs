@@ -718,6 +718,18 @@ fn backspace_inner(s: &mut Session, _: &Value) -> CmdResult {
         super::leave_list(s.doc.para_mut(f.story, &f.path)?);
         return sel_result(s);
     }
+    // Write: in a centred (or right-aligned) paragraph the first Backspace at its start brings
+    // the text back to the left on the red line; the next one takes the red line away.
+    if let Some(red_line) = s.new_first_line_indent
+        && matches!(s.doc.styles.resolve_para(&para.props).align, wordcraft_doc::props::Align::Center | wordcraft_doc::props::Align::Right)
+    {
+        let p = s.doc.para_mut(f.story, &f.path)?;
+        p.props.align = Some(wordcraft_doc::props::Align::Left);
+        p.props.indent_first = Some(red_line);
+        p.props.cancel_char_indents(false, false, true);
+        p.touch();
+        return sel_result(s);
+    }
     if para.props.indent_first.is_some_and(|x| x > 0.0) || para.props.indent_first_chars.is_some_and(|x| x > 0.0) {
         let p = s.doc.para_mut(f.story, &f.path)?;
         p.props.indent_first = Some(0.0);
