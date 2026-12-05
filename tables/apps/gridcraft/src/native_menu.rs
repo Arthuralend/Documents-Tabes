@@ -1,9 +1,11 @@
 //! macOS: the native menu bar (File, Edit, View, Insert, Format, Tools, Data, Window, Help), as
-//! a desktop spreadsheet has on the Mac. Items run the same commands as the ribbon.
+//! a desktop spreadsheet has on the Mac. Items run the same commands as the ribbon. Labels follow
+//! the interface language: a change of language rebuilds the menus.
 
 use std::str::FromStr;
 use std::sync::mpsc::{Receiver, channel};
 
+use gridcraft_ui_egui::i18n::Language;
 use gridcraft_ui_egui::{OpenWindow, SheetApp};
 use muda::accelerator::Accelerator;
 use muda::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
@@ -11,11 +13,12 @@ use serde_json::{Value, json};
 
 type Entry = (&'static str, &'static str, Option<&'static str>);
 
-/// (label, command or `dialog:name`, accelerator). `-` is a separator.
+/// (label, command or `dialog:name`, accelerator). `-` is a separator. Labels are i18n keys; a
+/// `Menu|` context keeps a menu title or item apart from a ribbon label of the same spelling.
 fn tree() -> Vec<(&'static str, Vec<Entry>)> {
     vec![
         (
-            "File",
+            "Menu|File",
             vec![
                 ("New Workbook", "file.new", Some("CMD+N")),
                 ("New from Sample…", "dialog:start", None),
@@ -32,10 +35,11 @@ fn tree() -> Vec<(&'static str, Vec<Entry>)> {
                 ("Print…", "file.print", Some("CMD+P")),
                 ("-", "", None),
                 ("Properties…", "dialog:backstage:info", None),
+                ("Options…", "dialog:backstage:options", None),
             ],
         ),
         (
-            "Edit",
+            "Menu|Edit",
             vec![
                 ("Undo", "edit.undo", None),
                 ("Redo", "edit.redo", None),
@@ -63,9 +67,9 @@ fn tree() -> Vec<(&'static str, Vec<Entry>)> {
             ],
         ),
         (
-            "View",
+            "Menu|View",
             vec![
-                ("Normal", "view.normal", None),
+                ("Menu|Normal", "view.normal", None),
                 ("Page Layout", "view.pageLayout", None),
                 ("Page Break Preview", "view.pageBreakPreview", None),
                 ("-", "", None),
@@ -84,14 +88,14 @@ fn tree() -> Vec<(&'static str, Vec<Entry>)> {
             ],
         ),
         (
-            "Insert",
+            "Menu|Insert",
             vec![
-                ("Cells…", "dialog:insertCells", None),
-                ("Rows", "home.insertRows", None),
-                ("Columns", "home.insertColumns", None),
-                ("Sheet", "home.insertSheet", Some("SHIFT+F11")),
+                ("Menu|Cells…", "dialog:insertCells", None),
+                ("Menu|Rows", "home.insertRows", None),
+                ("Menu|Columns", "home.insertColumns", None),
+                ("Menu|Sheet", "home.insertSheet", Some("SHIFT+F11")),
                 ("-", "", None),
-                ("Chart", "insert.recommendedCharts", None),
+                ("Menu|Chart", "insert.recommendedCharts", None),
                 ("Sparklines…", "dialog:sparkline", None),
                 ("PivotTable", "insert.pivotTable", None),
                 ("Table", "insert.table", None),
@@ -107,9 +111,9 @@ fn tree() -> Vec<(&'static str, Vec<Entry>)> {
             ],
         ),
         (
-            "Format",
+            "Menu|Format",
             vec![
-                ("Cells…", "dialog:formatCells", None),
+                ("Menu|Cells…", "dialog:formatCells", None),
                 ("Row Height…", "dialog:rowHeight", None),
                 ("AutoFit Row Height", "home.autofitRowHeight", None),
                 ("Column Width…", "dialog:columnWidth", None),
@@ -129,7 +133,7 @@ fn tree() -> Vec<(&'static str, Vec<Entry>)> {
             ],
         ),
         (
-            "Tools",
+            "Menu|Tools",
             vec![
                 ("Spelling…", "dialog:spelling", None),
                 ("Workbook Statistics", "dialog:statistics", None),
@@ -147,7 +151,7 @@ fn tree() -> Vec<(&'static str, Vec<Entry>)> {
             ],
         ),
         (
-            "Data",
+            "Menu|Data",
             vec![
                 ("Sort…", "dialog:sort", None),
                 ("Sort A to Z", "data.sortAscending", None),
@@ -170,7 +174,7 @@ fn tree() -> Vec<(&'static str, Vec<Entry>)> {
         ),
         // The open workbooks follow the separator (`NativeMenu::sync_windows`).
         (
-            "Window",
+            "Menu|Window",
             vec![
                 ("New Window", "view.newWindow", None),
                 ("Next Sheet", "sheet.next", None),
@@ -178,11 +182,12 @@ fn tree() -> Vec<(&'static str, Vec<Entry>)> {
                 ("-", "", None),
             ],
         ),
-        ("Help", vec![("About Table", "dialog:about", None)]),
+        ("Menu|Help", vec![("About Table", "dialog:about", None)]),
     ]
 }
 
 pub struct NativeMenu {
+    /// Kept alive: AppKit holds the installed bar, muda owns its items.
     _menu: Menu,
     events: Receiver<MenuEvent>,
     theme_items: Vec<(&'static str, CheckMenuItem)>,
@@ -190,6 +195,15 @@ pub struct NativeMenu {
     /// The Window menu's window items and what they last showed.
     window_items: Vec<CheckMenuItem>,
     windows: Vec<OpenWindow>,
+    /// The interface language the labels were made in.
+    language: Language,
+}
+
+/// The menu bar's parts, made in one language.
+struct Built {
+    menu: Menu,
+    theme_items: Vec<(&'static str, CheckMenuItem)>,
+    window_menu: Option<Submenu>,
 }
 
 /// Menu id of the Window menu item that brings workbook `doc` forward.
@@ -200,75 +214,94 @@ const WINDOW_ITEM: &str = "window:id:";
 const QUIT: &str = "app.quit";
 
 fn select_theme(app: &mut SheetApp, id: &str) -> bool {
-    let mode = match id {
-        "theme:system" => "system",
-        "theme:light" => "light",
-        "theme:dark" => "dark",
-        _ => return false,
-    };
+    let Some(mode) = id.strip_prefix("theme:").filter(|m| gridcraft_ui_egui::scheme::is_theme(m)) else { return false };
     app.run_or_alert("view.theme", json!({"mode": mode}));
     true
 }
 
+/// The menu bar in `lang`, installed as NSApp's main menu.
+fn build(lang: Language) -> Built {
+    let tr = |s: &str| lang.tr(s).to_owned();
+    let menu = Menu::new();
+    let app_menu = Submenu::new("Table", true);
+    let about = MenuItem::with_id("dialog:about", tr("About Table"), true, None);
+    let _ = app_menu.append_items(&[
+        &about,
+        &PredefinedMenuItem::separator(),
+        &MenuItem::with_id("dialog:backstage:options", tr("Settings…"), true, Accelerator::from_str("CMD+,").ok()),
+        &PredefinedMenuItem::separator(),
+        &PredefinedMenuItem::services(Some(tr("Services").as_str())),
+        &PredefinedMenuItem::separator(),
+        &PredefinedMenuItem::hide(Some(tr("Hide Table").as_str())),
+        &PredefinedMenuItem::hide_others(Some(tr("Hide Others").as_str())),
+        &PredefinedMenuItem::show_all(Some(tr("Show All").as_str())),
+        &PredefinedMenuItem::separator(),
+        &MenuItem::with_id(QUIT, tr("Quit Table"), true, Accelerator::from_str("CMD+Q").ok()),
+    ]);
+    let _ = menu.append(&app_menu);
+    let mut theme_items = Vec::new();
+    let mut window_menu = None;
+    for (title, entries) in tree() {
+        let sub = Submenu::new(tr(title), true);
+        for (label, id, acc) in entries {
+            if label == "-" {
+                let _ = sub.append(&PredefinedMenuItem::separator());
+                continue;
+            }
+            if id == "view.theme" {
+                let themes = Submenu::new(tr(label), true);
+                for (mode, label) in gridcraft_ui_egui::scheme::THEMES {
+                    let item = CheckMenuItem::with_id(format!("theme:{mode}"), tr(label), true, false, None);
+                    let _ = themes.append(&item);
+                    theme_items.push((mode, item));
+                }
+                let _ = sub.append(&themes);
+                continue;
+            }
+            let accel = acc.and_then(|a| Accelerator::from_str(a).ok());
+            let item = MenuItem::with_id(id, tr(label), true, accel);
+            let _ = sub.append(&item);
+        }
+        let _ = menu.append(&sub);
+        if title == "Menu|Window" {
+            window_menu = Some(sub);
+        }
+    }
+    menu.init_for_nsapp();
+    // NSApp's windowsMenu is where macOS adds Move & Resize, Fill and Center, the targets of the
+    // system tiling shortcuts (Fn+Ctrl+arrows, Fn+F). Only once the menu is NSApp's: muda looks
+    // the submenu up in the installed main menu.
+    if let Some(window) = &window_menu {
+        window.set_as_windows_menu_for_nsapp();
+    }
+    Built { menu, theme_items, window_menu }
+}
+
 impl NativeMenu {
-    pub fn install(ctx: &egui::Context) -> NativeMenu {
-        let menu = Menu::new();
-        let app_menu = Submenu::new("Table", true);
-        let about = MenuItem::with_id("dialog:about", "About Table", true, None);
-        let _ = app_menu.append_items(&[
-            &about,
-            &PredefinedMenuItem::separator(),
-            &PredefinedMenuItem::services(None),
-            &PredefinedMenuItem::separator(),
-            &PredefinedMenuItem::hide(None),
-            &PredefinedMenuItem::hide_others(None),
-            &PredefinedMenuItem::show_all(None),
-            &PredefinedMenuItem::separator(),
-            &MenuItem::with_id(QUIT, "Quit Table", true, Accelerator::from_str("CMD+Q").ok()),
-        ]);
-        let _ = menu.append(&app_menu);
-        let mut theme_items = Vec::new();
-        let mut window_menu = None;
-        for (title, entries) in tree() {
-            let sub = Submenu::new(title, true);
-            for (label, id, acc) in entries {
-                if label == "-" {
-                    let _ = sub.append(&PredefinedMenuItem::separator());
-                    continue;
-                }
-                if id == "view.theme" {
-                    let themes = Submenu::new(label, true);
-                    for (mode, label) in [("system", "System"), ("light", "Light"), ("dark", "Dark")] {
-                        let item = CheckMenuItem::with_id(format!("theme:{mode}"), label, true, false, None);
-                        let _ = themes.append(&item);
-                        theme_items.push((mode, item));
-                    }
-                    let _ = sub.append(&themes);
-                    continue;
-                }
-                let accel = acc.and_then(|a| Accelerator::from_str(a).ok());
-                let item = MenuItem::with_id(id, label, true, accel);
-                let _ = sub.append(&item);
-            }
-            let _ = menu.append(&sub);
-            if title == "Window" {
-                window_menu = Some(sub);
-            }
-        }
-        menu.init_for_nsapp();
-        // NSApp's windowsMenu is where macOS adds Move & Resize, Fill and Center, the targets of the
-        // system tiling shortcuts (Fn+Ctrl+arrows, Fn+F). Only once the menu is NSApp's: muda looks
-        // the submenu up in the installed main menu.
-        if let Some(window) = &window_menu {
-            window.set_as_windows_menu_for_nsapp();
-        }
+    pub fn install(ctx: &egui::Context, language: Language) -> NativeMenu {
+        let Built { menu, theme_items, window_menu } = build(language);
         let (tx, rx) = channel();
         let ctx = ctx.clone();
         MenuEvent::set_event_handler(Some(move |e: MenuEvent| {
             let _ = tx.send(e);
             ctx.request_repaint();
         }));
-        NativeMenu { _menu: menu, events: rx, theme_items, window_menu, window_items: Vec::new(), windows: Vec::new() }
+        NativeMenu { _menu: menu, events: rx, theme_items, window_menu, window_items: Vec::new(), windows: Vec::new(), language }
+    }
+
+    /// Remakes the menus in the interface language when it changed.
+    fn sync_language(&mut self, language: Language) {
+        if language == self.language {
+            return;
+        }
+        let Built { menu, theme_items, window_menu } = build(language);
+        // The new bar is NSApp's before the old one goes.
+        self._menu = menu;
+        self.theme_items = theme_items;
+        self.window_menu = window_menu;
+        self.window_items.clear();
+        self.windows.clear();
+        self.language = language;
     }
 
     /// Keeps the Window menu's list of open windows (title, unsaved bullet, active check) in
@@ -306,6 +339,7 @@ impl NativeMenu {
     /// Runs the chosen menu items. Commands go to the active window, the most recently focused;
     /// `viewport` is its egui viewport, for the items that act on its input.
     pub fn poll(&mut self, app: &mut SheetApp, ctx: &egui::Context, viewport: egui::ViewportId) {
+        self.sync_language(app.ui.language);
         while let Ok(ev) = self.events.try_recv() {
             let id = ev.id.as_ref().to_string();
             if id == QUIT {
@@ -387,7 +421,7 @@ mod tests {
     #[test]
     fn file_menu_has_export_as_pdf_dispatching_the_command() {
         let tree = super::tree();
-        let (_, file) = tree.iter().find(|(title, _)| *title == "File").expect("File menu");
+        let (_, file) = tree.iter().find(|(title, _)| *title == "Menu|File").expect("File menu");
         let item = file.iter().find(|e| e.0 == "Export as PDF…").expect("Export as PDF… in the File menu");
         assert_eq!(item.1, "file.exportPdf");
         assert!(gridcraft_engine::find_command("file.exportPdf").is_some());
@@ -396,7 +430,7 @@ mod tests {
     #[test]
     fn help_menu_checks_for_updates_through_the_registered_command() {
         let tree = super::tree();
-        let (_, help) = tree.iter().find(|(title, _)| *title == "Help").expect("Help menu");
+        let (_, help) = tree.iter().find(|(title, _)| *title == "Menu|Help").expect("Help menu");
         let item = help.iter().find(|e| e.0 == "Check for Updates…").expect("Check for Updates… in the Help menu");
         assert_eq!(item.1, "app.checkForUpdates");
         let mut app = super::SheetApp::new(gridcraft_engine::Session::new(), Default::default());
@@ -406,12 +440,13 @@ mod tests {
     #[test]
     fn theme_choices_use_the_shared_preference_command() {
         let mut app = super::SheetApp::new(gridcraft_engine::Session::new(), Default::default());
-        for mode in ["dark", "system", "light"] {
+        for mode in ["dark", "system", "charcoal", "sky", "light"] {
             assert!(super::select_theme(&mut app, &format!("theme:{mode}")));
             assert_eq!(app.ui.theme_mode(), mode);
             assert!(app.message.is_none());
         }
         assert!(!super::select_theme(&mut app, "view.formulaBar"));
+        assert!(!super::select_theme(&mut app, "theme:navy"));
         assert_eq!(app.ui.theme_mode(), "light");
     }
 }

@@ -16,8 +16,8 @@ fn main() {
     res.set_icon("../../assets/app-icon/gridcraft.ico")
         .set("ProductName", "Table")
         .set("FileDescription", "Table")
-        .set("CompanyName", "FondSoftware")
-        .set("LegalCopyright", "FondSoftware. MIT OR Apache-2.0.")
+        .set("CompanyName", "FantasticSoftware")
+        .set("LegalCopyright", "FantasticSoftware. MIT OR Apache-2.0.")
         .set("OriginalFilename", "Tables.exe")
         .set("InternalName", "Tables");
     if let Err(e) = res.compile() {

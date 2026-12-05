@@ -56,7 +56,7 @@ fn assert_appearance(h: &egui_kittest::Harness<'static, SheetApp>, dark: bool) {
     let tokens = if dark { Tokens::dark() } else { Tokens::light() };
     assert_eq!(visuals.dark_mode, dark);
     assert_eq!(visuals.panel_fill, tokens.window);
-    assert_eq!(visuals.window_fill, tokens.menu_bg);
+    assert_eq!(visuals.window_fill, tokens.menu_bg.lerp_to_gamma(tokens.ribbon, 0.6));
     assert_eq!(visuals.selection.bg_fill, tokens.accent_soft);
 }
 
@@ -92,7 +92,7 @@ fn system_tracks_live_os_changes_with_both_gridcraft_palettes_and_light_fallback
     for (theme, tokens) in [(Theme::Light, Tokens::light()), (Theme::Dark, Tokens::dark())] {
         let style = h.ctx.style_of(theme);
         assert_eq!(style.visuals.panel_fill, tokens.window);
-        assert_eq!(style.visuals.window_fill, tokens.menu_bg);
+        assert_eq!(style.visuals.window_fill, tokens.menu_bg.lerp_to_gamma(tokens.ribbon, 0.6));
         assert_eq!(style.visuals.selection.bg_fill, tokens.accent_soft);
     }
     for (reported, dark) in [(Some(Theme::Dark), true), (Some(Theme::Light), false), (Some(Theme::Dark), true), (None, false)] {
@@ -110,7 +110,7 @@ fn ribbon_selects_system_and_fixed_modes_ignore_subsequent_os_changes() {
     assert_appearance(&h, false);
     h.state_mut().run("ui.ribbonTab", json!({"tab": "View"})).unwrap();
     h.run_steps(2);
-    select_ribbon_theme(&mut h, "System");
+    select_ribbon_theme(&mut h, "Use system setting");
     assert_eq!(preferences(&h)["systemTheme"], true);
     assert_eq!(h.ctx.theme(), Theme::Dark);
     assert_appearance(&h, true);
@@ -183,10 +183,8 @@ fn title_bar_switch_and_file_menu_choose_the_theme() {
     h.run_steps(3);
     h.get_by_role_and_label(egui::accesskit::Role::Button, "Options").click();
     h.run_steps(3);
-    // The first combo box on the page is Display theme.
-    h.get_all_by_role(egui::accesskit::Role::ComboBox).next().expect("theme combo").click();
-    h.run_steps(3);
-    h.get_by_label("System").click();
+    // Display theme lists Write's themes as a row of choices.
+    h.get_by_label("Use system setting").click();
     h.run_steps(3);
     assert_eq!(preferences(&h)["systemTheme"], true);
     system_theme(&mut h, Some(Theme::Dark));

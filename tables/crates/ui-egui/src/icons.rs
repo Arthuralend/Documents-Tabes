@@ -216,9 +216,30 @@ struct Palette {
     recording: Color32,
 }
 
+/// As in Write: icons in matte colours: `c` drawn a little greyer (it keeps its alpha), so
+/// accents and companion colours read as flat ink rather than glossy.
+pub(crate) fn matte(c: Color32) -> Color32 {
+    let [r, g, b, a] = c.to_srgba_unmultiplied();
+    let grey = (0.30 * f32::from(r) + 0.59 * f32::from(g) + 0.11 * f32::from(b)).clamp(0.0, 255.0);
+    let mix = |v: u8| (f32::from(v) * 0.72 + grey * 0.28).round().clamp(0.0, 255.0) as u8;
+    Color32::from_rgba_unmultiplied(mix(r), mix(g), mix(b), a)
+}
+
 impl Palette {
     fn of(t: &Tokens) -> Palette {
         Palette { paper: t.paper, cat: t.cat, recording: t.recording }
+    }
+
+    /// The chrome's palette, as Write draws its icons: muted, earthy companions (Write's red,
+    /// yellow, green and orange) and every colour a little greyer.
+    fn matte(t: &Tokens) -> Palette {
+        let mut cat = t.cat;
+        for (c, earthy) in [(Cat::Green, 0x5B8A5F), (Cat::Red, 0xBF4A3C), (Cat::Orange, 0xCC784A), (Cat::Amber, 0xD9AE3F)] {
+            if let Some(slot) = cat.get_mut(c as usize) {
+                *slot = Color32::from_rgb((earthy >> 16) as u8, (earthy >> 8) as u8, earthy as u8);
+            }
+        }
+        Palette { paper: t.paper, cat: cat.map(matte), recording: matte(t.recording) }
     }
 
     fn cat(&self, c: Cat) -> Color32 {
@@ -244,7 +265,7 @@ pub fn fallback_for_symbol(c: char) -> Option<Icon> {
 
 /// Draws `icon` into `rect` (square-ish), in colour `c`, with the current theme's palette.
 pub fn paint(p: &Painter, rect: Rect, icon: Icon, c: Color32) {
-    paint_with(p, rect, icon, c, &Palette::of(&Tokens::get(p.ctx())));
+    paint_with(p, rect, icon, matte(c), &Palette::matte(&Tokens::get(p.ctx())));
 }
 
 /// Draws `icon` on the sheet, which stays white in both themes, so with the light palette.

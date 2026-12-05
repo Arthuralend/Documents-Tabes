@@ -344,7 +344,11 @@ pub fn apply(ctx: &egui::Context, dark: bool) {
         let t = if dark { Tokens::dark() } else { Tokens::light() };
         let mut v = if dark { Visuals::dark() } else { Visuals::light() };
         v.panel_fill = t.window;
-        v.window_fill = t.menu_bg;
+        // As in Write: matte menus — a warm fill between the menu's white and the ribbon, a quiet
+        // border and a short, soft shadow instead of a glossy floating one.
+        v.window_fill = t.menu_bg.lerp_to_gamma(t.ribbon, 0.6);
+        v.window_stroke = Stroke::new(1.0, t.ribbon_border);
+        v.faint_bg_color = t.ribbon;
         v.extreme_bg_color = t.input_bg;
         v.selection.bg_fill = t.accent_soft;
         v.selection.stroke = Stroke::new(1.0, t.accent);
@@ -355,15 +359,16 @@ pub fn apply(ctx: &egui::Context, dark: bool) {
         v.widgets.hovered.weak_bg_fill = t.hover;
         v.widgets.active.weak_bg_fill = t.pressed;
         v.widgets.inactive.bg_stroke = Stroke::new(1.0, t.input_border);
-        // 0.37 raises the default widget corner radii; GridCraft keeps its 0.36 shape (#8617).
-        v.widgets.noninteractive.corner_radius = egui::CornerRadius::same(2);
-        v.widgets.inactive.corner_radius = egui::CornerRadius::same(2);
-        v.widgets.hovered.corner_radius = egui::CornerRadius::same(3);
-        v.widgets.active.corner_radius = egui::CornerRadius::same(2);
-        v.widgets.open.corner_radius = egui::CornerRadius::same(2);
-        v.window_corner_radius = egui::CornerRadius::same(10);
-        v.menu_corner_radius = egui::CornerRadius::same(8);
-        v.popup_shadow = egui::epaint::Shadow { offset: [0, 4], blur: 16, spread: 0, color: t.shadow };
+        // Write's shapes: 6 px widgets, 12 px windows and 10 px menus.
+        v.widgets.noninteractive.corner_radius = egui::CornerRadius::same(6);
+        v.widgets.inactive.corner_radius = egui::CornerRadius::same(6);
+        v.widgets.hovered.corner_radius = egui::CornerRadius::same(6);
+        v.widgets.active.corner_radius = egui::CornerRadius::same(6);
+        v.widgets.open.corner_radius = egui::CornerRadius::same(6);
+        v.window_corner_radius = egui::CornerRadius::same(12);
+        v.menu_corner_radius = egui::CornerRadius::same(10);
+        v.popup_shadow = egui::epaint::Shadow { offset: [0, 2], blur: 6, spread: 0, color: Color32::from_black_alpha(if dark { 70 } else { 18 }) };
+        v.window_shadow = egui::epaint::Shadow { offset: [0, 3], blur: 12, spread: 0, color: Color32::from_black_alpha(if dark { 90 } else { 24 }) };
         ctx.set_visuals_of(theme, v);
     }
     ctx.options_mut(|o| o.fallback_theme = egui::Theme::Light);

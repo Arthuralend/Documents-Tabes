@@ -58,10 +58,13 @@ pub struct Chrome {
     /// The ribbon's File tab and the Backstage view it opens (also reached by keyboard and
     /// commands such as `ui.backstage`).
     pub file_tab: bool,
+    /// The File tab's own button on the ribbon. A Mac app whose menu bar has the File menu
+    /// leaves it out; the Backstage view still opens from that menu and from commands.
+    pub file_button: bool,
 }
 
 impl Default for Chrome {
     fn default() -> Self {
-        Chrome { title_bar: true, file_tab: true }
+        Chrome { title_bar: true, file_tab: true, file_button: true }
     }
 }

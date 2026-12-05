@@ -101,17 +101,13 @@ pub(super) fn view(app: &mut SheetApp, ui: &mut Ui) {
     switch_windows(app, ui);
     ui.vertical(|ui| {
         let label_response = ui.label(lang.tr("Display theme"));
-        let mode = app.ui.theme_mode();
-        let label = match mode {
-            "system" => "System",
-            "dark" => "Dark",
-            _ => "Light",
-        };
+        let mode = app.ui.theme_mode().to_owned();
         craft_ui::ComboBox::from_id_salt("display_theme")
-            .selected_text(lang.tr(label))
-            .width(88.0)
+            .selected_text(lang.tr(crate::scheme::theme_label(&mode)))
+            .width(150.0)
+            .height(480.0)
             .show_ui(ui, |ui| {
-                for (value, label) in [("system", "System"), ("light", "Light"), ("dark", "Dark")] {
+                for (value, label) in crate::scheme::THEMES {
                     if ui.selectable_label(mode == value, lang.tr(label)).clicked() {
                         act(app, "view.theme", json!({"mode": value}));
                     }

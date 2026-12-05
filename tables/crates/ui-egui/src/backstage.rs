@@ -27,6 +27,8 @@ use options::{options, platform};
 use print::print;
 
 /// Width of the navigation column.
+/// The navigation column's graphite, Write's.
+const NAV_GREY: Color32 = Color32::from_rgb(0x3A, 0x3D, 0x42);
 const NAV_W: f32 = 196.0;
 /// Width of the content column (pages are left-aligned like a document, not stretched).
 const CONTENT_W: f32 = 760.0;
@@ -164,8 +166,8 @@ pub fn show(app: &mut SheetApp, ui: &mut Ui) {
     let t = Tokens::get(&ctx);
     let lang = app.ui.language;
     let mut out = Outcome::default();
-    let (nav_bg, nav_text, nav_sel) =
-        if t.dark { (t.accent_soft, t.text, Color32::from_white_alpha(30)) } else { (t.accent, Color32::WHITE, Color32::from_black_alpha(46)) };
+    // As in Write: a graphite navigation column with white text, in every theme.
+    let (nav_bg, nav_text, nav_sel) = (NAV_GREY, Color32::WHITE, Color32::from_white_alpha(46));
     egui::Panel::left("backstage_nav")
         .exact_size(NAV_W)
         .resizable(false)
@@ -271,7 +273,6 @@ fn nav_item(ui: &mut Ui, icon: Icon, label: &str, selected: bool, text: Color32,
     let p = ui.painter();
     if selected {
         p.rect_filled(rect, 0.0, sel);
-        p.rect_filled(Rect::from_min_size(rect.min, vec2(4.0, rect.height())), 0.0, text);
     } else if resp.hovered() {
         p.rect_filled(rect, 0.0, sel.gamma_multiply(0.55));
     }

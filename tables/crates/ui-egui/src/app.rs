@@ -104,7 +104,10 @@ impl SheetApp {
 
     /// Per-frame logic (control channel, screenshots). Call before `ui`.
     pub fn logic(&mut self, ctx: &egui::Context) {
-        // Документы' colour scheme, looked at every two seconds.
+        // Table's own scheme choice, then Документы' colour scheme, looked at every two seconds.
+        if crate::scheme::choose(self.ui.scheme.as_deref()) {
+            theme::apply(ctx, self.ui.dark);
+        }
         let now = crate::monotonic_ms();
         if now - self.scheme_checked_ms >= 2000.0 || self.scheme_checked_ms == 0.0 {
             self.scheme_checked_ms = now.max(1.0);

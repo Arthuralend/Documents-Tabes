@@ -35,32 +35,31 @@ pub(super) fn options(app: &mut SheetApp, ui: &mut Ui) {
     dim(ui, lang.tr("Calculation settings are saved with the workbook."));
 }
 
-/// The display theme and interface language controls of the General section.
+/// The display theme, interface size and interface language of the General section. Themes and
+/// sizes are a row of choices, as in Write's Options.
 fn general_options(app: &mut SheetApp, ui: &mut Ui, lang: Language) {
-    egui::Grid::new("backstage_options_general").num_columns(2).spacing(vec2(18.0, 10.0)).show(ui, |ui| {
-        let label = ui.label(lang.tr("Display theme"));
-        let mode = app.ui.theme_mode();
-        let current = match mode {
-            "system" => "System",
-            "dark" => "Dark",
-            _ => "Light",
-        };
-        craft_ui::ComboBox::from_id_salt("backstage_theme")
-            .width(160.0)
-            .selected_text(lang.tr(current))
-            .show_ui(ui, |ui| {
-                for (value, label) in [("system", "System"), ("light", "Light"), ("dark", "Dark")] {
-                    if ui.selectable_label(mode == value, lang.tr(label)).clicked() {
-                        app.run_or_alert("view.theme", json!({"mode": value}));
-                    }
-                }
-            })
-            .response
-            .labelled_by(label.id);
-        ui.end_row();
-        let label = ui.label(lang.tr("Interface language"));
+    let mode = app.ui.theme_mode().to_owned();
+    choice_row(ui, lang.tr("Display theme"), "backstage_theme", |ui, _| {
+        for (value, label) in crate::scheme::THEMES {
+            if ui.selectable_label(mode == value, lang.tr(label)).clicked() {
+                app.run_or_alert("view.theme", json!({"mode": value}));
+            }
+        }
+    });
+    ui.add_space(6.0);
+    let current = app.ui.interface_scale;
+    choice_row(ui, lang.tr("Interface size"), "backstage_interface_size", |ui, _| {
+        for v in INTERFACE_SIZES {
+            let text = if v == 100 { lang.tr("Auto").to_string() } else { format!("{v}%") };
+            if ui.selectable_label(v == current, text).clicked() {
+                app.run_or_alert("view.interfaceScale", json!({"percent": v}));
+            }
+        }
+    });
+    ui.add_space(6.0);
+    choice_row(ui, lang.tr("Interface language"), "backstage_language_row", |ui, label| {
         craft_ui::ComboBox::from_id_salt("backstage_language")
-            .width(160.0)
+            .width(220.0)
             .selected_text(lang.name())
             .show_ui(ui, |ui| {
                 for l in i18n::Language::for_picker() {
@@ -70,8 +69,28 @@ fn general_options(app: &mut SheetApp, ui: &mut Ui, lang: Language) {
                 }
             })
             .response
-            .labelled_by(label.id);
-        ui.end_row();
+            .labelled_by(label);
+    });
+}
+
+/// Interface sizes offered in Options, in percent (100 is Auto), within the app's range.
+const INTERFACE_SIZES: [u16; 16] = [100, 75, 80, 85, 90, 95, 110, 125, 150, 175, 200, 210, 220, 230, 240, 250];
+
+/// A labelled row of choices that wraps onto more lines, as Write's Options lay them out.
+fn choice_row(ui: &mut Ui, label: &str, id: &str, add: impl FnOnce(&mut Ui, egui::Id)) {
+    ui.push_id(id, |ui| {
+        ui.horizontal_top(|ui| {
+            let label = ui
+                .allocate_ui_with_layout(vec2(150.0, 20.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.set_min_width(150.0);
+                    ui.label(label)
+                })
+                .inner;
+            ui.vertical(|ui| {
+                ui.set_max_width(ui.available_width().min(620.0));
+                ui.horizontal_wrapped(|ui| add(ui, label.id));
+            });
+        });
     });
 }
 

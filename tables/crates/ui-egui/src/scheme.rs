@@ -2,7 +2,7 @@
 //! colours the ribbon, panels, headers and accents here too. The sheet itself stays white, as in
 //! Excel. Документы' settings are read at start and every few seconds, so a change there follows.
 
-use std::sync::RwLock;
+use std::cell::{Cell, RefCell};
 
 use egui::Color32;
 
@@ -644,7 +644,64 @@ pub fn house(dark: bool) -> Option<Scheme> {
     SCHEMES.iter().find(|(c, _)| *c == code).map(|(_, s)| *s)
 }
 
-static CURRENT: RwLock<Option<Scheme>> = RwLock::new(None);
+thread_local! {
+    /// The scheme in force on this (the UI) thread. Per thread, so windows drawn by tests in
+    /// parallel each keep their own.
+    static CURRENT: Cell<Option<Scheme>> = const { Cell::new(None) };
+    /// Table's own choice of scheme (File › Options › Display theme, View › Display theme), by
+    /// code; `None` follows Документы' settings.
+    static CHOICE: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+/// The themes offered in Table, in Документы' menu order: (code, label). The labels carry a
+/// `Theme|` context so they translate apart from the colour names of the same spelling.
+pub const THEMES: [(&str, &str); 24] = [
+    ("ivory", "Theme|Ivory"),
+    ("charcoal", "Theme|Charcoal"),
+    ("dark-blue", "Theme|Dark Blue"),
+    ("night", "Theme|Midnight"),
+    ("system", "Theme|Use system setting"),
+    ("light", "Theme|Light"),
+    ("dark", "Theme|Dark"),
+    ("black", "Theme|Black"),
+    ("white", "Theme|White"),
+    ("sky", "Theme|Light Blue"),
+    ("burgundy", "Theme|Burgundy and Beige"),
+    ("forest", "Theme|Forest"),
+    ("lavender", "Theme|Lavender"),
+    ("mint", "Theme|Mint"),
+    ("dawn", "Theme|Dawn"),
+    ("ocean", "Theme|Ocean"),
+    ("plum", "Theme|Plum"),
+    ("coffee", "Theme|Coffee"),
+    ("rose", "Theme|Rose"),
+    ("apricot", "Theme|Apricot"),
+    ("powder", "Theme|Powder"),
+    ("lilac", "Theme|Lilac"),
+    ("sage", "Theme|Sage"),
+    ("vanilla", "Theme|Vanilla"),
+];
+
+/// The label (an i18n key) of a theme code; unknown codes read as the default's.
+pub fn theme_label(code: &str) -> &'static str {
+    THEMES.iter().find(|(c, _)| *c == code).or_else(|| THEMES.first()).map_or("Theme|Ivory", |(_, l)| *l)
+}
+
+/// Whether `code` names one of [`THEMES`].
+pub fn is_theme(code: &str) -> bool {
+    THEMES.iter().any(|(c, _)| *c == code)
+}
+
+/// Sets Table's own scheme choice (`None`: follow Документы); true when the scheme in force
+/// changed.
+pub fn choose(code: Option<&str>) -> bool {
+    let same = CHOICE.with(|c| c.borrow().as_deref() == code);
+    if same {
+        return false;
+    }
+    CHOICE.with(|c| *c.borrow_mut() = code.map(str::to_owned));
+    refresh()
+}
 
 pub fn rgb(v: u32) -> Color32 {
     Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
@@ -652,7 +709,7 @@ pub fn rgb(v: u32) -> Color32 {
 
 /// The scheme in force (None: Документы follows the system's light or dark).
 pub fn current() -> Option<Scheme> {
-    *CURRENT.read().unwrap_or_else(|e| e.into_inner())
+    CURRENT.with(Cell::get)
 }
 
 /// Документы' settings file.
@@ -681,15 +738,15 @@ pub fn for_code(code: Option<&str>) -> Option<Scheme> {
 
 /// Read Документы' scheme; true when it changed.
 pub fn refresh() -> bool {
-    let code = settings_file()
-        .and_then(|p| std::fs::read(p).ok())
-        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
-        .and_then(|v| v.get("theme").and_then(|t| t.as_str()).map(str::to_string));
+    let chosen = CHOICE.with(|c| c.borrow().clone());
+    let code = chosen.or_else(|| {
+        settings_file()
+            .and_then(|p| std::fs::read(p).ok())
+            .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+            .and_then(|v| v.get("theme").and_then(|t| t.as_str()).map(str::to_string))
+    });
     let next = for_code(code.as_deref());
-    let mut cur = CURRENT.write().unwrap_or_else(|e| e.into_inner());
-    let changed = *cur != next;
-    *cur = next;
-    changed
+    CURRENT.with(|cur| cur.replace(next)) != next
 }
 
 #[cfg(test)]
@@ -701,5 +758,15 @@ mod tests {
         assert!(super::for_code(Some("rose")).is_some_and(|s| !s.dark));
         assert!(super::for_code(Some("system")).is_none());
         assert_eq!(super::for_code(Some("??")), super::for_code(None));
+    }
+
+    #[test]
+    fn every_offered_theme_has_a_scheme() {
+        for (code, label) in super::THEMES {
+            assert!(code == "system" || super::SCHEMES.iter().any(|(c, _)| *c == code), "{code}");
+            assert!(label.starts_with("Theme|"), "{label}");
+        }
+        assert_eq!(super::theme_label("sky"), "Theme|Light Blue");
+        assert!(super::is_theme("charcoal") && !super::is_theme("navy"));
     }
 }

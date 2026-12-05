@@ -57,6 +57,7 @@ pub(super) fn fallback_faces(han: HanOrder) -> Vec<(&'static str, Vec<(String, u
         ("sys-thai", thai()),
         ("sys-lao", lao()),
         ("sys-hebrew", hebrew()),
+        ("sys-armenian", armenian()),
         ("sys-symbols", symbols()),
         ("sys-symbols-2", symbols_more()),
     ]
@@ -240,6 +241,24 @@ pub(super) fn hebrew() -> Vec<(String, u32)> {
         ],
         &["NotoSansHebrew-Regular.ttf", "dejavu/DejaVuSans.ttf", "freefont/FreeSans.ttf"],
         "/usr/share/fonts/google-noto-vf/NotoSansHebrew[wght].ttf",
+    )
+}
+
+/// Armenian faces, for the Armenian interface and Armenian text in workbooks. Windows ships Sylfaen
+/// (and Segoe UI covers Armenian, but it is the interface face already); macOS has Noto Sans
+/// Armenian and Mshtakan; Linux usually has Noto Sans Armenian or DejaVu Sans.
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn armenian() -> Vec<(String, u32)> {
+    script_fonts(
+        &["sylfaen.ttf", "segoeui.ttf"],
+        &[
+            "/System/Library/Fonts/NotoSansArmenian.ttc",
+            "/System/Library/Fonts/Supplemental/NotoSansArmenian.ttc",
+            "/System/Library/Fonts/Supplemental/Mshtakan.ttc",
+            "/Library/Fonts/NotoSansArmenian-Regular.ttf",
+        ],
+        &["NotoSansArmenian-Regular.ttf", "dejavu/DejaVuSans.ttf", "DejaVuSans.ttf"],
+        "/usr/share/fonts/google-noto-vf/NotoSansArmenian[wght].ttf",
     )
 }
 

@@ -83,6 +83,9 @@ pub struct UiState {
     /// The manual preference, retained when following the system appearance.
     pub dark: bool,
     pub system_theme: bool,
+    /// The colour scheme chosen in Table, a code from [`scheme::THEMES`] (Документы' themes);
+    /// `None` follows Документы' own choice.
+    pub scheme: Option<String>,
     pub ribbon_tab: String,
     pub ribbon_collapsed: bool,
     pub formula_bar_expanded: bool,
@@ -132,6 +135,7 @@ impl Default for UiState {
         UiState {
             dark: false,
             system_theme: false,
+            scheme: None,
             ribbon_tab: "Home".into(),
             ribbon_collapsed: false,
             formula_bar_expanded: false,
@@ -171,13 +175,17 @@ impl UiState {
         clamp_interface_scale(self.interface_scale as f64).unwrap_or(100) as f32 / 100.0
     }
 
-    pub fn theme_mode(&self) -> &'static str {
-        if self.system_theme {
+    /// The theme in force: the chosen scheme's code; else `system`, or Документы' own pair
+    /// (Charcoal when dark, Ivory when light), which Table wears until a theme is chosen.
+    pub fn theme_mode(&self) -> &str {
+        if let Some(code) = self.scheme.as_deref().filter(|c| scheme::is_theme(c)) {
+            code
+        } else if self.system_theme {
             "system"
         } else if self.dark {
-            "dark"
+            "charcoal"
         } else {
-            "light"
+            "ivory"
         }
     }
 }

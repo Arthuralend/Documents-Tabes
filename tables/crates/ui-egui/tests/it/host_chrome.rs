@@ -31,7 +31,7 @@ fn the_title_bar_and_file_tab_are_drawn_by_default() {
 #[test]
 fn a_host_can_leave_out_the_title_bar_and_the_file_tab() {
     let full = harness(Chrome::default());
-    let h = harness(Chrome { title_bar: false, file_tab: false });
+    let h = harness(Chrome { title_bar: false, file_tab: false, file_button: true });
     assert!(h.query_by_label("AutoSave").is_none(), "no title bar");
     assert!(h.query_by_label("File").is_none(), "no File tab");
     // The ribbon tabs are painted text, so measure the move with the first ribbon control.
@@ -43,7 +43,7 @@ fn a_host_can_leave_out_the_title_bar_and_the_file_tab() {
 
 #[test]
 fn without_the_file_tab_the_backstage_view_never_opens() {
-    let mut h = harness(Chrome { title_bar: true, file_tab: false });
+    let mut h = harness(Chrome { title_bar: true, file_tab: false, file_button: true });
     h.state_mut().open_backstage(Page::Home);
     h.run_steps(3);
     assert!(h.state().backstage.is_none(), "opening Backstage directly is ignored");
@@ -62,4 +62,13 @@ fn turning_the_file_tab_off_closes_an_open_backstage() {
     h.state_mut().chrome.file_tab = false;
     h.run_steps(3);
     assert!(h.state().backstage.is_none(), "and closes when the host turns the File tab off");
+}
+
+#[test]
+fn without_the_file_button_the_backstage_view_still_opens_from_the_menu_bar() {
+    let mut h = harness(Chrome { file_button: false, ..Chrome::default() });
+    assert!(h.query_by_label("File").is_none(), "no File tab on the ribbon");
+    h.state_mut().open_backstage(Page::Options);
+    h.run_steps(3);
+    assert!(h.state().backstage.is_some(), "File › Options still opens, as from the Mac menu bar");
 }

@@ -158,17 +158,25 @@ impl SheetApp {
                 let current = if self.ui.system_theme { self.effective_dark } else { self.ui.dark };
                 self.ui.dark = p.get("on").and_then(Json::as_bool).unwrap_or(!current);
                 self.ui.system_theme = false;
+                // Документы' own pair: Charcoal for dark, Ivory for light.
+                let code = if self.ui.dark { "charcoal" } else { "ivory" };
+                self.ui.scheme = Some(code.to_owned());
                 Ok(json!({"on": self.ui.dark}))
             }
             "view.theme" => {
-                match p.get("mode").and_then(Json::as_str) {
-                    Some("system") => self.ui.system_theme = true,
-                    Some(mode @ ("light" | "dark")) => {
-                        self.ui.dark = mode == "dark";
-                        self.ui.system_theme = false;
-                    }
-                    _ => return Some(Err("theme mode must be system, light, or dark".into())),
+                // `{"mode": "ivory"}`: any of Документы' themes, or `system`, `light`, `dark`.
+                let Some(mode) = p.get("mode").and_then(Json::as_str).filter(|m| crate::scheme::is_theme(m)) else {
+                    let codes: Vec<&str> = crate::scheme::THEMES.iter().map(|(c, _)| *c).collect();
+                    return Some(Err(format!("theme mode must be one of: {}", codes.join(", "))));
+                };
+                if mode == "system" {
+                    self.ui.system_theme = true;
+                } else {
+                    self.ui.system_theme = false;
+                    self.ui.dark = crate::scheme::for_code(Some(mode)).is_some_and(|s| s.dark);
                 }
+                // The next frame's `logic` puts the scheme in force.
+                self.ui.scheme = Some(mode.to_owned());
                 Ok(json!({"mode": self.ui.theme_mode()}))
             }
             "view.animations" => {

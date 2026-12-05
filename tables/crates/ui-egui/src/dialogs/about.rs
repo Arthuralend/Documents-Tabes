@@ -1,14 +1,17 @@
 use super::Dialog;
 
-/// Help ▸ About GridCraft: the app, its contributors and the AI models that helped. The credits
-/// are compiled in (`crate::credits`, docs/contributors.md).
+/// Help ▸ About Table: the app, its suite and developer (as in Write's About), in the interface
+/// language. The credits are compiled in (`crate::credits`, docs/contributors.md).
 pub(super) fn about(ui: &mut egui::Ui, d: &mut Dialog) {
-    // FondSoftware's Table: the program and its developer; the licence texts ship with the app.
+    // The licence texts, with their copyright notices, ship with the app.
     let _ = &d.tab;
+    let lang = crate::i18n::current(ui.ctx());
     ui.heading("Table");
-    ui.label(egui::RichText::new("FS Office").weak());
-    ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
+    // The suite's name, a brand: the same in every language.
+    ui.label(egui::RichText::new("FS Office Table").weak());
+    ui.label(lang.tr("Version {version}").replace("{version}", env!("CARGO_PKG_VERSION")));
     ui.add_space(4.0);
-    ui.label("Spreadsheets of FS Office. Developer: FondSoftware.");
-    ui.label(egui::RichText::new("Free software under the MIT or Apache-2.0 licence.").small().weak());
+    ui.label(lang.tr("A free, open-source spreadsheet that opens and saves Excel workbooks."));
+    ui.label(lang.tr("Developer: FantasticSoftware"));
+    ui.label(egui::RichText::new(lang.tr("Free software under the MIT or Apache-2.0 licence.")).small().weak());
 }
