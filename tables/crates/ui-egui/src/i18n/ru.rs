@@ -615,6 +615,7 @@ fn extra(text: &str) -> Option<&'static str> {
         "Gradebook" => "Журнал оценок",
         "this workbook" => "эта книга",
         "This workbook" => "Эта книга",
+        "Your changes will be lost if you don't save them." => "Если не сохранить, изменения будут потеряны.",
         "Do you want to save the changes you made to {title}?" => "Сохранить изменения в «{title}»?",
         "Save a copy as .{format}" => "Сохранить копию как .{format}",
         "Select a chart first." => "Сначала выберите диаграмму.",

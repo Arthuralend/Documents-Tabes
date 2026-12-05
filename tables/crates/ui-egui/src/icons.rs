@@ -8,6 +8,8 @@ use egui::{Color32, Painter, Pos2, Rect, Stroke, pos2, vec2};
 
 use crate::theme::{Cat, Tokens};
 
+mod write_style;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Icon {
     Paste,
@@ -265,7 +267,13 @@ pub fn fallback_for_symbol(c: char) -> Option<Icon> {
 
 /// Draws `icon` into `rect` (square-ish), in colour `c`, with the current theme's palette.
 pub fn paint(p: &Painter, rect: Rect, icon: Icon, c: Color32) {
-    paint_with(p, rect, icon, matte(c), &Palette::matte(&Tokens::get(p.ctx())));
+    let t = Tokens::get(p.ctx());
+    let pal = Palette::matte(&t);
+    // The chrome's clipboard, font, alignment and editing icons are Write's drawings.
+    if write_style::paint(p, rect, icon, matte(c), matte(t.accent), pal.cat(Cat::Red), pal.cat(Cat::Amber)) {
+        return;
+    }
+    paint_with(p, rect, icon, matte(c), &pal);
 }
 
 /// Draws `icon` on the sheet, which stays white in both themes, so with the light palette.

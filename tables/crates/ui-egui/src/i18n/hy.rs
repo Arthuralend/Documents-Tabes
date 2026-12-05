@@ -168,6 +168,7 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Gradebook" => "Գնահատականների մատյան",
         "this workbook" => "այս գիրքը",
         "This workbook" => "Այս գիրքը",
+        "Your changes will be lost if you don't save them." => "Եթե չպահեք, փոփոխությունները կկորչեն։",
         "Do you want to save the changes you made to {title}?" => "Պահե՞լ «{title}»-ում կատարված փոփոխությունները։",
         "Save a copy as .{format}" => "Պահել պատճենը որպես .{format}",
         "Select a chart first." => "Նախ ընտրեք գծապատկերը։",

@@ -315,13 +315,37 @@ pub fn show(app: &mut SheetApp, ctx: &egui::Context) {
                     }
                 }
                 "saveChanges" => {
-                    ui.label(format!("Do you want to save the changes you made to {}?", d.values.get("title").and_then(Json::as_str).unwrap_or("this workbook")));
+                    // In the theme's own colours, as Write asks: the question, a quiet note, and
+                    // Save as the one accent-filled answer on the right.
+                    let t = crate::theme::Tokens::get(ui.ctx());
+                    let lang = app.ui.language;
+                    let title = d.values.get("title").and_then(Json::as_str).unwrap_or("this workbook");
+                    let question = lang.tr("Do you want to save the changes you made to {title}?").replace("{title}", title);
+                    ui.add_space(4.0);
+                    ui.label(egui::RichText::new(question).size(15.0).color(t.text));
+                    ui.add_space(2.0);
+                    ui.label(egui::RichText::new(lang.tr("Your changes will be lost if you don't save them.")).color(t.text_dim));
+                    ui.add_space(12.0);
                     let quitting = d.values.get("quit").and_then(Json::as_bool) == Some(true);
-                    ui.horizontal(|ui| {
-                        for (label, answer) in
-                            [("Don't Save", crate::SaveAnswer::DontSave), ("Cancel", crate::SaveAnswer::Cancel), ("Save", crate::SaveAnswer::Save)]
-                        {
-                            if ui.button(label).clicked() && app.answer_save_changes(answer, quitting, ui.ctx()) {
+                    let row = vec2(ui.available_width(), 30.0);
+                    ui.allocate_ui_with_layout(row, egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        for (label, answer, primary) in [
+                            ("Save", crate::SaveAnswer::Save, true),
+                            ("Cancel", crate::SaveAnswer::Cancel, false),
+                            ("Don't Save", crate::SaveAnswer::DontSave, false),
+                        ] {
+                            let (fill, ink, edge) = if primary {
+                                (t.accent, t.on_accent, t.accent)
+                            } else {
+                                (t.accent_soft, t.text, t.accent_soft)
+                            };
+                            let text = egui::RichText::new(lang.tr(label)).color(ink);
+                            let button = egui::Button::new(text)
+                                .fill(fill)
+                                .stroke(egui::Stroke::new(1.0, edge))
+                                .corner_radius(6.0)
+                                .min_size(vec2(96.0, 28.0));
+                            if ui.add(button).clicked() && app.answer_save_changes(answer, quitting, ui.ctx()) {
                                 open = false;
                             }
                         }

@@ -74,3 +74,17 @@ fn an_ordinary_tab_stays_put_in_a_session() {
     h.run_steps(3);
     assert_eq!(h.state().ui.ribbon_tab, "Data");
 }
+
+#[test]
+fn startup_brings_ivory_and_110_percent_once() {
+    // A first run (and preferences saved before these defaults) start in Ivory at 110 %.
+    let fresh = gridcraft_ui_egui::UiState::default().at_startup();
+    assert_eq!(fresh.scheme.as_deref(), Some("ivory"));
+    assert_eq!(fresh.interface_scale, 110);
+    // Once seen, a size and theme the user chose afterwards are kept.
+    let chosen = gridcraft_ui_egui::UiState { interface_scale: 100, scheme: Some("charcoal".into()), ..fresh };
+    let json = serde_json::to_string(&chosen).unwrap();
+    let restored = serde_json::from_str::<gridcraft_ui_egui::UiState>(&json).unwrap().at_startup();
+    assert_eq!(restored.interface_scale, 100);
+    assert_eq!(restored.scheme.as_deref(), Some("charcoal"));
+}

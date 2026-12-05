@@ -125,10 +125,33 @@ pub(crate) fn font_parses(bytes: &[u8], index: u32) -> bool {
 pub(super) fn try_load(paths: &[(&str, u32)]) -> Option<FontData> {
     for (p, index) in paths {
         if let Some(blob) = font_file(p, *index) {
-            return Some(FontData::from_blob(blob, *index));
+            let bytes: &[u8] = (*blob).as_ref();
+            let index = if *index == 0 { regular_face(bytes) } else { *index };
+            return Some(FontData::from_blob(blob, index));
         }
     }
     None
+}
+
+/// The upright, normal-width, regular-weight face of a font collection (`.ttc`), as Write picks
+/// "Regular" from a family: macOS's Noto Sans Armenian collection starts with a heavier or
+/// narrower face, which made Table's Armenian interface look unlike Write's. A single font, or a
+/// collection without such a face, keeps face 0.
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn regular_face(bytes: &[u8]) -> u32 {
+    use skrifa::MetadataProvider;
+    use skrifa::attribute::{Stretch, Style, Weight};
+    let Ok(skrifa::raw::FileRef::Collection(c)) = skrifa::raw::FileRef::new(bytes) else {
+        return 0;
+    };
+    (0..c.len().min(256))
+        .find(|&i| {
+            skrifa::FontRef::from_index(bytes, i).is_ok_and(|f| {
+                let a = f.attributes();
+                f.charmap().has_map() && a.weight == Weight::NORMAL && a.stretch == Stretch::NORMAL && a.style == Style::Normal
+            })
+        })
+        .unwrap_or(0)
 }
 
 /// The interface and script fallback font files, each read once per run and kept as a shared

@@ -114,7 +114,17 @@ pub struct UiState {
     /// [`INTERFACE_SCALE_MIN`]..=[`INTERFACE_SCALE_MAX`]; a malformed saved value reads as 100.
     #[serde(deserialize_with = "lenient_interface_scale")]
     pub interface_scale: u16,
+    /// Which revision of the defaults the saved preferences have seen. Preferences saved before
+    /// revision 1 (no field), and a first run, carry the plain defaults (no theme, 100 %), which
+    /// [`UiState::at_startup`] moves to Ivory and 110 % once.
+    #[serde(default)]
+    pub defaults_rev: u8,
 }
+
+/// The current revision of [`UiState`]'s defaults: Ivory and an interface size of 110 %.
+pub const DEFAULTS_REV: u8 = 1;
+/// The interface size Table starts with, as Write does.
+pub const DEFAULT_INTERFACE_SCALE: u16 = 110;
 
 pub const INTERFACE_SCALE_MIN: u16 = 75;
 pub const INTERFACE_SCALE_MAX: u16 = 250;
@@ -147,6 +157,9 @@ impl Default for UiState {
             keytip_invoke: None,
             language: i18n::Language::En,
             interface_scale: 100,
+            // The app's start-up defaults (Ivory, 110 %) arrive in [`UiState::at_startup`], so
+            // tests and headless renders keep the plain 100 % baseline.
+            defaults_rev: 0,
         }
     }
 }
@@ -157,6 +170,15 @@ impl UiState {
     /// (Table Design) cannot come back with nothing selected to justify it.
     pub fn at_startup(mut self) -> Self {
         self.ribbon_tab = "Home".into();
+        if self.defaults_rev < DEFAULTS_REV {
+            if self.scheme.is_none() {
+                self.scheme = Some("ivory".into());
+            }
+            if self.interface_scale == 100 {
+                self.interface_scale = DEFAULT_INTERFACE_SCALE;
+            }
+            self.defaults_rev = DEFAULTS_REV;
+        }
         self
     }
 

@@ -313,6 +313,16 @@ pub(super) fn home(app: &mut SheetApp, ui: &mut Ui) {
         });
     });
     sep(ui);
+    // AutoSum sits before the number formats so the total is the first thing after alignment.
+    ui.vertical(|ui| {
+        let (s, sa) = split_button(ui, Icon::Sum, None, "AutoSum");
+        control_keytip(app, ui, &sa, "formulas.autoSum");
+        if s {
+            act(app, "formulas.autoSum", json!({}));
+        }
+        egui::Popup::menu(&sa).show(|ui| autosum_menu(app, ui));
+    });
+    sep(ui);
     // Number
     ui.vertical(|ui| {
         number_combo(app, ui, &st);
@@ -463,14 +473,6 @@ pub(super) fn home(app: &mut SheetApp, ui: &mut Ui) {
     sep(ui);
     // Editing
     ui.vertical(|ui| {
-        ui.horizontal(|ui| {
-            let (s, sa) = split_button(ui, Icon::Sum, None, "AutoSum");
-            control_keytip(app, ui, &sa, "formulas.autoSum");
-            if s {
-                act(app, "formulas.autoSum", json!({}));
-            }
-            egui::Popup::menu(&sa).show(|ui| autosum_menu(app, ui));
-        });
         let fill = small_button(ui, Icon::FillDown, "", "Fill", true);
         for sequence in keytip_table::group_extension(
             app.keytips.prefix().unwrap_or_default(),
