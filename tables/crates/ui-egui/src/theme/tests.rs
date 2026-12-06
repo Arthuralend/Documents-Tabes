@@ -354,3 +354,16 @@ fn fedora_package_folders_are_searched_after_the_other_linux_layouts() {
     let noto = mono.iter().position(|p| p == "/usr/share/fonts/google-noto-vf/NotoSansMono[wght].ttf");
     assert!(noto.is_some() && noto.unwrap_or(0) + 1 == mono.len(), "Fedora's default Noto Sans Mono must be the last resort: {mono:?}");
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+/// Mshtakan, a calligraphic face, is only the last resort for the Armenian interface: Noto Sans
+/// Armenian (also as a macOS font asset, where Write finds it) and the other plain faces come first.
+fn armenian_interface_prefers_plain_faces_over_mshtakan() {
+    let faces = font_fallback::armenian();
+    let last = faces.last().map(|(p, _)| p.as_str());
+    assert_eq!(last, Some("/System/Library/Fonts/Supplemental/Mshtakan.ttc"));
+    assert_eq!(faces.iter().filter(|(p, _)| p.contains("Mshtakan")).count(), 1);
+    let noto = faces.iter().position(|(p, _)| p.ends_with("/System/Library/Fonts/NotoSansArmenian.ttc"));
+    assert!(noto.is_some_and(|i| i + 1 < faces.len()));
+}

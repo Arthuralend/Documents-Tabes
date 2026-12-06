@@ -249,17 +249,57 @@ pub(super) fn hebrew() -> Vec<(String, u32)> {
 /// Armenian and Mshtakan; Linux usually has Noto Sans Armenian or DejaVu Sans.
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) fn armenian() -> Vec<(String, u32)> {
-    script_fonts(
+    let mut v = script_fonts(
         &["sylfaen.ttf", "segoeui.ttf"],
         &[
             "/System/Library/Fonts/NotoSansArmenian.ttc",
             "/System/Library/Fonts/Supplemental/NotoSansArmenian.ttc",
-            "/System/Library/Fonts/Supplemental/Mshtakan.ttc",
             "/Library/Fonts/NotoSansArmenian-Regular.ttf",
         ],
         &["NotoSansArmenian-Regular.ttf", "dejavu/DejaVuSans.ttf", "DejaVuSans.ttf"],
         "/usr/share/fonts/google-noto-vf/NotoSansArmenian[wght].ttf",
-    )
+    );
+    // macOS ships Noto Sans Armenian as a font asset; Write's interface finds it there, and
+    // without it Table fell back to Mshtakan, a calligraphic face that reads poorly in menus.
+    // Mshtakan stays the last resort.
+    let at = v.iter().position(|(p, _)| p.starts_with("/Library/Fonts/")).map_or(v.len(), |i| i + 1);
+    let assets: Vec<(String, u32)> = mac_font_assets("NotoSansArmenian").into_iter().map(|p| (p, 0)).collect();
+    v.splice(at..at, assets);
+    v.push(("/System/Library/Fonts/Supplemental/Mshtakan.ttc".into(), 0));
+    v
+}
+
+/// Font files whose names start with `prefix` among macOS's font assets
+/// (`/System/Library/AssetsV2/com_apple_MobileAsset_Font<N>/<hash>.asset/AssetData/`, and the
+/// older and preinstalled locations), as Write's font database finds them. Bounded: a few
+/// hundred directory entries at most per level. Empty elsewhere.
+#[cfg(not(target_arch = "wasm32"))]
+fn mac_font_assets(prefix: &str) -> Vec<String> {
+    const MAX: usize = 512;
+    let mut out = Vec::new();
+    if !cfg!(target_os = "macos") {
+        return out;
+    }
+    for parent in ["/System/Library/AssetsV2", "/System/Library/AssetsV2/PreinstalledAssetsV2/InstallWithOs", "/System/Library/Assets"] {
+        let Ok(kinds) = std::fs::read_dir(parent) else { continue };
+        for kind in kinds.flatten().take(MAX) {
+            if !kind.file_name().to_string_lossy().starts_with("com_apple_MobileAsset_Font") {
+                continue;
+            }
+            let Ok(assets) = std::fs::read_dir(kind.path()) else { continue };
+            for asset in assets.flatten().take(MAX) {
+                let Ok(files) = std::fs::read_dir(asset.path().join("AssetData")) else { continue };
+                for f in files.flatten().take(MAX) {
+                    let name = f.file_name().to_string_lossy().into_owned();
+                    if name.starts_with(prefix) && (name.ends_with(".ttc") || name.ends_with(".ttf") || name.ends_with(".otf")) {
+                        out.push(f.path().to_string_lossy().into_owned());
+                    }
+                }
+            }
+        }
+    }
+    out.sort();
+    out
 }
 
 /// Symbol faces behind the UI font. Interface fonts such as Noto Sans and Cantarell (and egui's
