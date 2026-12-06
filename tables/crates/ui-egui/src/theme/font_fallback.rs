@@ -5,6 +5,11 @@ use super::font_setup::HanOrder;
 #[cfg(not(target_arch = "wasm32"))]
 use super::font_setup::{in_dirs, try_load};
 
+/// Noto Sans Armenian, when found, again under its own key: the interface families put it right
+/// after their main face, so Armenian menus are drawn in it as Write draws them, rather than in
+/// whichever cell or bundled face further down the chain also has Armenian letters.
+pub(super) const ARMENIAN_LEAD: &str = "sys-armenian-lead";
+
 /// Loads the system non-Latin fallback faces (one file per script family) and returns their keys so
 /// every family can carry them as fallback. egui's bundled fonts have no coverage beyond Latin, so
 /// without this a Thai, Hebrew, Japanese or Chinese workbook shows tofu boxes even though the text
@@ -23,7 +28,13 @@ pub(super) fn load_fallback(fonts: &mut FontDefinitions, han: HanOrder) -> Vec<S
                 break; // a face loaded for an earlier script already covers this one
             }
             if let Some(fd) = try_load(&[(path.as_str(), *index)]) {
-                fonts.font_data.insert(key.to_string(), Arc::new(fd));
+                let fd = Arc::new(fd);
+                // Write draws its Armenian interface in Noto Sans Armenian; give that face the
+                // lead over the cell and bundled faces (see [`ARMENIAN_LEAD`]).
+                if key == "sys-armenian" && path.contains("NotoSansArmenian") {
+                    fonts.font_data.insert(ARMENIAN_LEAD.to_string(), Arc::clone(&fd));
+                }
+                fonts.font_data.insert(key.to_string(), fd);
                 keys.push(key.to_string());
                 loaded.push(path.clone());
                 break;

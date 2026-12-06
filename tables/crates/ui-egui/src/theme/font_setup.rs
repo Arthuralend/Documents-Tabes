@@ -537,6 +537,11 @@ fn build_role_chain(
         chain.push(hack.to_string());
     }
     chain.extend(fallback.iter().cloned());
+    // The interface faces have no Armenian letters; Noto Sans Armenian comes straight after the
+    // main face, as in Write, ahead of the cell face bound in later (#349) and egui's own faces.
+    if (role == UI || role == UI_BOLD) && fonts.font_data.contains_key(super::font_fallback::ARMENIAN_LEAD) {
+        chain.insert(chain.len().min(1), super::font_fallback::ARMENIAN_LEAD.to_string());
+    }
     chain.retain(|k| fonts.font_data.contains_key(k));
     chain
 }

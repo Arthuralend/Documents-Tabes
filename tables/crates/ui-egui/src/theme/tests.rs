@@ -367,3 +367,18 @@ fn armenian_interface_prefers_plain_faces_over_mshtakan() {
     let noto = faces.iter().position(|(p, _)| p.ends_with("/System/Library/Fonts/NotoSansArmenian.ttc"));
     assert!(noto.is_some_and(|i| i + 1 < faces.len()));
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+/// Where Noto Sans Armenian is installed it follows the interface face directly, ahead of the
+/// cell and bundled faces, as Write draws Armenian menus.
+fn noto_sans_armenian_leads_the_interface_fallbacks() {
+    let fonts = font_definitions_for_language(Language::Hy);
+    if !fonts.font_data.contains_key(font_fallback::ARMENIAN_LEAD) {
+        return; // not installed on this machine
+    }
+    for role in [UI, UI_BOLD] {
+        let chain = fonts.families.get(&egui::FontFamily::Name(role.into())).cloned().unwrap_or_default();
+        assert_eq!(chain.get(1).map(String::as_str), Some(font_fallback::ARMENIAN_LEAD), "{role}: {chain:?}");
+    }
+}
