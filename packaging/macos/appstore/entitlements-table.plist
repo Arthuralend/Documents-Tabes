@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Mac App Store entitlements for Table (FS Office Table). The App Store requires the App
+     Sandbox; each exception below says why Table needs it. Table has no dictation, so unlike Write
+     it asks for no microphone. -->
+<plist version="1.0">
+<dict>
+  <!-- Required for every Mac App Store app. -->
+  <key>com.apple.security.app-sandbox</key>
+  <true/>
+  <!-- Open, Save As, Export (PDF, CSV, HTML) and drag-and-drop: the workbooks the user picks. -->
+  <key>com.apple.security.files.user-selected.read-write</key>
+  <true/>
+  <!-- Recent workbooks: reopened through security-scoped bookmarks. -->
+  <key>com.apple.security.files.bookmarks.app-scope</key>
+  <true/>
+  <!-- File › Print. -->
+  <key>com.apple.security.print</key>
+  <true/>
+</dict>
+</plist>

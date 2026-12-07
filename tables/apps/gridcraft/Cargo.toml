@@ -19,6 +19,8 @@ serde_json = { workspace = true }
 log = { workspace = true }
 image = { workspace = true }
 chrono = { workspace = true }
+# Security-scoped bookmarks for the Mac App Store's sandbox, shared with Write (crates/sandbox).
+lexicon-sandbox = { path = "../../../crates/sandbox" }
 
 [build-dependencies]
 # Icon + VERSIONINFO for gridcraft.exe; build.rs only uses it when the target is Windows.

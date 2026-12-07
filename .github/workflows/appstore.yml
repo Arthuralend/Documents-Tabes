@@ -1,15 +1,16 @@
-# Builds Write (FS Office Write) for the Mac App Store and uploads it to App Store Connect, and
-# fills in its App Store listing (names, descriptions, keywords, categories, age rating and
-# screenshots) from packaging/macos/appstore/metadata, rating.json and screenshots/.
-# Run by hand: Actions › "App Store (Write for Mac)" › Run workflow. Only Write; Table isn't part
-# of it. See docs/appstore/README.md for the certificates, profile and API key this needs; the
+# Builds Write (FS Office Write) or Table (FS Office Table) for the Mac App Store and uploads it
+# to App Store Connect, and fills in its App Store listing (names, descriptions, keywords,
+# categories, age rating and screenshots) from packaging/macos/appstore/metadata (Write) or
+# metadata-table (Table), rating.json and screenshots/ (screenshots-table/).
+# Run by hand: Actions › "App Store (Write for Mac)" › Run workflow, choosing the app. See docs/appstore/README.md for the certificates, profile and API key this needs; the
 # listing needs only the API key.
 #
 # Secrets (Settings › Secrets and variables › Actions):
 #   APPSTORE_APP_CERT_P12        base64 of the "Apple Distribution" certificate exported as .p12
 #   APPSTORE_INSTALLER_CERT_P12  base64 of the "Mac Installer Distribution" certificate as .p12
 #   APPSTORE_CERT_PASSWORD       the password both .p12 files were exported with
-#   APPSTORE_PROFILE             base64 of the "Mac App Store Connect" provisioning profile
+#   APPSTORE_PROFILE             base64 of Write's "Mac App Store Connect" provisioning profile
+#   APPSTORE_TABLE_PROFILE       the same for Table (its own App ID, com.fantasticsoftware.table)
 #   APPSTORE_API_KEY_ID          App Store Connect API key: Key ID
 #   APPSTORE_API_ISSUER          App Store Connect API key: Issuer ID
 #   APPSTORE_API_KEY_P8          App Store Connect API key: the AuthKey_….p8 file's text
@@ -18,10 +19,15 @@ name: App Store (Write for Mac)
 on:
   workflow_dispatch:
     inputs:
+      app:
+        description: "Which app"
+        type: choice
+        options: [write, table]
+        default: write
       bundle_id:
-        description: "Bundle ID registered for Write"
-        default: "com.fantasticsoftware.write"
-        required: true
+        description: "Bundle ID registered for the app (empty: com.fantasticsoftware.write or .table)"
+        default: ""
+        required: false
       version:
         description: "Version shown in the App Store (the version being prepared in App Store Connect)"
         default: "1.0"
@@ -59,6 +65,7 @@ jobs:
           API_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
           API_ISSUER: ${{ secrets.APPSTORE_API_ISSUER }}
           API_KEY_P8: ${{ secrets.APPSTORE_API_KEY_P8 }}
+          APP: ${{ inputs.app }}
           BUNDLE_ID: ${{ inputs.bundle_id }}
           VERSION: ${{ inputs.version }}
           FASTLANE_SKIP_UPDATE_CHECK: "1"
@@ -71,13 +78,16 @@ jobs:
           KEY="$RUNNER_TEMP/asc-key.json"
           jq -n --arg id "$API_KEY_ID" --arg iss "$API_ISSUER" --arg key "$API_KEY_P8" \
             '{key_id: $id, issuer_id: $iss, key: $key, in_house: false}' > "$KEY"
+          if [ "$APP" = table ]; then META=metadata-table; SHOTS=screenshots-table; DEFAULT_ID=com.fantasticsoftware.table
+          else META=metadata; SHOTS=screenshots; DEFAULT_ID=com.fantasticsoftware.write; fi
+          BUNDLE_ID="${BUNDLE_ID:-$DEFAULT_ID}"
           # From the folder that holds metadata/, so deliver doesn't offer to set itself up.
           cd packaging/macos/appstore
           fastlane deliver --api_key_path "$KEY" --platform osx \
             --app_identifier "$BUNDLE_ID" --app_version "$VERSION" \
-            --metadata_path metadata --app_rating_config_path rating.json \
+            --metadata_path "$META" --app_rating_config_path rating.json \
             --skip_binary_upload true \
-            --screenshots_path screenshots --overwrite_screenshots true \
+            --screenshots_path "$SHOTS" --overwrite_screenshots true \
             --submit_for_review false --run_precheck_before_submit false --force true
           rm -f "$KEY"
 
@@ -99,7 +109,8 @@ jobs:
           APP_CERT: ${{ secrets.APPSTORE_APP_CERT_P12 }}
           INSTALLER_CERT: ${{ secrets.APPSTORE_INSTALLER_CERT_P12 }}
           CERT_PASSWORD: ${{ secrets.APPSTORE_CERT_PASSWORD }}
-          PROFILE: ${{ secrets.APPSTORE_PROFILE }}
+          PROFILE: ${{ inputs.app == 'table' && secrets.APPSTORE_TABLE_PROFILE || secrets.APPSTORE_PROFILE }}
+          PROFILE_SECRET: ${{ inputs.app == 'table' && 'APPSTORE_TABLE_PROFILE' || 'APPSTORE_PROFILE' }}
           API_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
           API_KEY_P8: ${{ secrets.APPSTORE_API_KEY_P8 }}
         run: |
@@ -107,6 +118,7 @@ jobs:
           for v in APP_CERT INSTALLER_CERT PROFILE; do
             [ -n "${!v}" ] || { echo "::error::secret for $v is missing (see docs/appstore/README.md)"; exit 1; }
           done
+          [ -n "$PROFILE" ] || { echo "::error::secret $PROFILE_SECRET is missing"; exit 1; }
           KC="$RUNNER_TEMP/appstore.keychain-db"
           KC_PASS="$(openssl rand -hex 24)"
           security create-keychain -p "$KC_PASS" "$KC"
@@ -142,7 +154,7 @@ jobs:
           [ -n "$APP_ID" ] || { echo "::error::no valid Apple Distribution identity in APPSTORE_APP_CERT_P12 (export it with its key, from My Certificates, as .p12)"; exit 1; }
           [ -n "$INSTALLER" ] || { echo "::error::no Mac Installer Distribution identity in APPSTORE_INSTALLER_CERT_P12: export "3rd Party Mac Developer Installer" (not Apple Distribution) with its key, from My Certificates, as .p12"; exit 1; }
           printf '%s' "$PROFILE" | tr -d ' \r\n\t' | base64 --decode > "$RUNNER_TEMP/write.provisionprofile" 2>/dev/null \
-            || { echo "::error::secret APPSTORE_PROFILE is not base64 of the .provisionprofile: copy it again with base64 -i <file> | pbcopy"; exit 1; }
+            || { echo "::error::secret $PROFILE_SECRET is not base64 of the .provisionprofile: copy it again with base64 -i <file> | pbcopy"; exit 1; }
           if [ -n "$API_KEY_ID" ] && [ -n "$API_KEY_P8" ]; then
             mkdir -p "$HOME/.appstoreconnect/private_keys"
             printf '%s\n' "$API_KEY_P8" > "$HOME/.appstoreconnect/private_keys/AuthKey_${API_KEY_ID}.p8"
@@ -152,8 +164,9 @@ jobs:
             echo "APPSTORE_INSTALLER_IDENTITY=$INSTALLER"
             echo "APPSTORE_PROFILE=$RUNNER_TEMP/write.provisionprofile"
           } >> "$GITHUB_ENV"
-      - name: Build, sign and package Write
+      - name: Build, sign and package ${{ inputs.app }}
         env:
+          APPSTORE_APP: ${{ inputs.app }}
           APPSTORE_BUNDLE_ID: ${{ inputs.bundle_id }}
           APPSTORE_VERSION: ${{ inputs.version }}
           APPSTORE_BUILD_NUMBER: ${{ github.run_number }}
@@ -168,5 +181,5 @@ jobs:
           fi
       - uses: actions/upload-artifact@v4
         with:
-          name: write-appstore-pkg
+          name: ${{ inputs.app }}-appstore-pkg
           path: out/*.pkg

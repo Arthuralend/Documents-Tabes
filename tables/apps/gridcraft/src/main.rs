@@ -11,6 +11,7 @@
 
 #[cfg(target_os = "macos")]
 mod apple_events;
+mod bookmarks;
 mod control_server;
 #[cfg(any(target_os = "windows", test))]
 mod graphics;
@@ -43,6 +44,8 @@ impl eframe::App for App {
             apple_events::poll(&self.3, &mut self.0, ctx);
         }
         self.0.logic(ctx);
+        // In the App Store's sandbox, a workbook just opened or saved stays reachable later.
+        bookmarks::remember_open(&self.0.session);
         self.1.logic(&mut self.0, ctx);
         if ctx.input(|input| input.viewport().close_requested()) && self.0.printing.busy() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
@@ -305,6 +308,8 @@ fn main() -> eframe::Result<()> {
             None => logger.no_file(),
         }
     }
+    // In the App Store's sandbox: access to the workbooks chosen before, before any opens.
+    bookmarks::restore_all();
     let mut session = Session::new();
     if let Some(s) = &sample
         && let Err(e) = session.execute("file.new", json!({"sample": s}))

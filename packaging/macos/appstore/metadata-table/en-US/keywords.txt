@@ -1,0 +1,1 @@
+spreadsheet,excel,xlsx,csv,ods,formulas,charts,budget,table,office,pdf

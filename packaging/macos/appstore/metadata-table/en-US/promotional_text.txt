@@ -1,0 +1,1 @@
+Budgets, reports and gradebooks with formulas and charts. Opens and saves Excel workbooks, works offline.

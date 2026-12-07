@@ -137,3 +137,22 @@
 Проверка ревьюеров Apple обычно занимает 1–3 дня. Частые причины отказа: падение при запуске,
 нерабочие ссылки на политику и поддержку, кнопки, которые ничего не делают, и названия других
 компаний в описании.
+
+## Table в Mac App Store
+
+Table (FS Office Table) публикуется отдельным приложением тем же workflow «App Store (Write for
+Mac)»: при запуске выберите **app = table**. Сертификаты и ключ API — те же, что у Write. Нужно
+только (вы, один раз):
+
+1. **Identifiers → App IDs → +**: macOS, Bundle ID `com.fantasticsoftware.table`.
+2. **Profiles → +** → *Mac App Store Connect* → этот App ID → сертификат Apple Distribution.
+   Скачайте `.provisionprofile` и сохраните его как секрет **`APPSTORE_TABLE_PROFILE`**
+   (`base64 -i <файл> | pbcopy`).
+3. **App Store Connect → Мои приложения → + → Новое приложение**: macOS, Bundle ID
+   `com.fantasticsoftware.table`, название **«FS Office Table»**, SKU, например, `fs-office-table`.
+   «Конфиденциальность приложения» — «Данные не собираются», цена — по вашему выбору.
+
+Карточка Table — в [`packaging/macos/appstore/metadata-table/`](../../packaging/macos/appstore/metadata-table/)
+и [`screenshots-table/`](../../packaging/macos/appstore/screenshots-table/). Права в песочнице —
+[`entitlements-table.plist`](../../packaging/macos/appstore/entitlements-table.plist): выбранные
+пользователем файлы, закладки для недавних книг и печать (микрофон Table не нужен).

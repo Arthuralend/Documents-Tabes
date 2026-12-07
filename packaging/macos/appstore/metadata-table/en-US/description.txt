@@ -1,0 +1,21 @@
+Table is a calm, fast spreadsheet for budgets, reports, gradebooks and lists. It opens Excel workbooks (.xlsx, .xlsm, .xls), OpenDocument spreadsheets (.ods) and CSV files, saves .xlsx, and exports to PDF, CSV and web pages.
+
+FORMULAS AND FUNCTIONS
+• Hundreds of familiar functions, AutoSum and formula autocomplete.
+• Number formats for money, percentages, dates and decimals.
+
+SEE YOUR DATA
+• Charts: column, bar, line, pie and scatter.
+• Conditional formatting, tables with styles, sorting and filters, pivot tables.
+
+READY TO START
+• Templates for a household budget, a sales dashboard and a gradebook.
+• Print and save as PDF with page setup, headers and footers.
+
+IN YOUR LANGUAGE
+• English, Russian, Armenian and many more interface languages, with themes and interface sizes to suit you.
+
+YOUR DATA STAYS YOURS
+• No accounts, no ads, no data collection. Your workbooks stay on your Mac.
+
+Table is part of FS Office, by FantasticSoftware.
