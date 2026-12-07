@@ -69,6 +69,7 @@ pub(super) fn fallback_faces(han: HanOrder) -> Vec<(&'static str, Vec<(String, u
         ("sys-lao", lao()),
         ("sys-hebrew", hebrew()),
         ("sys-armenian", armenian()),
+        ("sys-georgian", georgian()),
         ("sys-symbols", symbols()),
         ("sys-symbols-2", symbols_more()),
     ]
@@ -277,6 +278,28 @@ pub(super) fn armenian() -> Vec<(String, u32)> {
     let assets: Vec<(String, u32)> = mac_font_assets("NotoSansArmenian").into_iter().map(|p| (p, 0)).collect();
     v.splice(at..at, assets);
     v.push(("/System/Library/Fonts/Supplemental/Mshtakan.ttc".into(), 0));
+    v
+}
+
+/// Georgian faces, for the Georgian interface and Georgian text in workbooks. Windows ships
+/// Sylfaen (Segoe UI covers Georgian too); macOS has Noto Sans Georgian as a font asset and Arial
+/// Unicode as a last resort; Linux usually has Noto Sans Georgian or DejaVu Sans.
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn georgian() -> Vec<(String, u32)> {
+    let mut v = script_fonts(
+        &["sylfaen.ttf", "segoeui.ttf"],
+        &[
+            "/System/Library/Fonts/NotoSansGeorgian.ttc",
+            "/System/Library/Fonts/Supplemental/NotoSansGeorgian.ttc",
+            "/Library/Fonts/NotoSansGeorgian-Regular.ttf",
+        ],
+        &["NotoSansGeorgian-Regular.ttf", "dejavu/DejaVuSans.ttf", "DejaVuSans.ttf"],
+        "/usr/share/fonts/google-noto-vf/NotoSansGeorgian[wght].ttf",
+    );
+    let at = v.iter().position(|(p, _)| p.starts_with("/Library/Fonts/")).map_or(v.len(), |i| i + 1);
+    let assets: Vec<(String, u32)> = mac_font_assets("NotoSansGeorgian").into_iter().map(|p| (p, 0)).collect();
+    v.splice(at..at, assets);
+    v.push(("/System/Library/Fonts/Supplemental/Arial Unicode.ttf".into(), 0));
     v
 }
 

@@ -9,15 +9,21 @@
 
 use serde::{Deserialize, Serialize};
 
+mod az;
+mod bg;
 mod cs;
 mod de;
 mod el;
 mod es;
 mod es_functions;
+mod et;
 mod fr;
+mod hr;
+mod hu;
 mod hy;
 mod it;
 mod ja;
+mod ka;
 mod ko;
 mod nl;
 mod pl;
@@ -25,10 +31,13 @@ mod pt;
 mod ro;
 mod ru;
 mod sr;
+mod sr_cyrl;
+mod sv;
 mod tr;
 mod uk;
 mod vi;
 mod zh;
+mod zh_hant;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -55,10 +64,21 @@ pub enum Language {
     Nl,
     Ro,
     Hy,
+    #[serde(rename = "zh-hant")]
+    ZhHant,
+    #[serde(rename = "sr-cyrl")]
+    SrCyrl,
+    Et,
+    Hu,
+    Bg,
+    Sv,
+    Hr,
+    Ka,
+    Az,
 }
 
 impl Language {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 29] = [
         Self::En,
         Self::Es,
         Self::El,
@@ -79,6 +99,15 @@ impl Language {
         Self::Ro,
         Self::Tr,
         Self::Hy,
+        Self::ZhHant,
+        Self::SrCyrl,
+        Self::Et,
+        Self::Hu,
+        Self::Bg,
+        Self::Sv,
+        Self::Hr,
+        Self::Ka,
+        Self::Az,
     ];
 
     /// Every language in the order the switcher lists them: English first (the source language),
@@ -113,6 +142,15 @@ impl Language {
             Self::Nl => "Nederlands",
             Self::Ro => "Română",
             Self::Hy => "Հայերեն",
+            Self::ZhHant => "繁體中文",
+            Self::SrCyrl => "Српски",
+            Self::Et => "Eesti",
+            Self::Hu => "Magyar",
+            Self::Bg => "Български",
+            Self::Sv => "Svenska",
+            Self::Hr => "Hrvatski",
+            Self::Ka => "ქართული",
+            Self::Az => "Azərbaycan",
         }
     }
 
@@ -139,6 +177,15 @@ impl Language {
             Self::Nl => "nl",
             Self::Ro => "ro",
             Self::Hy => "hy",
+            Self::ZhHant => "zh-hant",
+            Self::SrCyrl => "sr-cyrl",
+            Self::Et => "et",
+            Self::Hu => "hu",
+            Self::Bg => "bg",
+            Self::Sv => "sv",
+            Self::Hr => "hr",
+            Self::Ka => "ka",
+            Self::Az => "az",
         }
     }
 
@@ -153,7 +200,20 @@ impl Language {
     }
 
     fn from_tag(tag: &str) -> Option<Self> {
-        match tag.trim().split(['-', '_']).next()?.to_ascii_lowercase().as_str() {
+        let tag = tag.trim().split(['.', '@']).next().unwrap_or_default().to_ascii_lowercase();
+        let mut subtags = tag.split(['-', '_']);
+        let primary = subtags.next()?;
+        let rest: Vec<&str> = subtags.collect();
+        // Traditional Chinese by script (zh-Hant) or by region (Taiwan, Hong Kong, Macau);
+        // Serbian Cyrillic only when the script is named, since plain `sr` stays the Latin one
+        // saved by earlier versions.
+        if primary == "zh" && rest.iter().any(|s| matches!(*s, "hant" | "tw" | "hk" | "mo")) && !rest.contains(&"hans") {
+            return Some(Self::ZhHant);
+        }
+        if primary == "sr" && rest.contains(&"cyrl") {
+            return Some(Self::SrCyrl);
+        }
+        match primary {
             "en" => Some(Self::En),
             "es" => Some(Self::Es),
             "el" => Some(Self::El),
@@ -174,6 +234,13 @@ impl Language {
             "nl" => Some(Self::Nl),
             "ro" => Some(Self::Ro),
             "hy" => Some(Self::Hy),
+            "et" => Some(Self::Et),
+            "hu" => Some(Self::Hu),
+            "bg" => Some(Self::Bg),
+            "sv" => Some(Self::Sv),
+            "hr" => Some(Self::Hr),
+            "ka" => Some(Self::Ka),
+            "az" => Some(Self::Az),
             _ => None,
         }
     }
@@ -221,6 +288,15 @@ impl Language {
             Self::Nl => nl::translate(text),
             Self::Ro => ro::translate(text),
             Self::Hy => hy::translate(text),
+            Self::ZhHant => zh_hant::translate(text),
+            Self::SrCyrl => sr_cyrl::translate(text),
+            Self::Et => et::translate(text),
+            Self::Hu => hu::translate(text),
+            Self::Bg => bg::translate(text),
+            Self::Sv => sv::translate(text),
+            Self::Hr => hr::translate(text),
+            Self::Ka => ka::translate(text),
+            Self::Az => az::translate(text),
         };
         translated.unwrap_or_else(|| text.rsplit_once('|').map_or(text, |(_, label)| label))
     }
@@ -482,6 +558,31 @@ mod tests {
         assert_eq!(Language::from_tag("ro_MD.UTF-8"), Some(Language::Ro));
         assert_eq!(Language::parse("ro"), Some(Language::Ro));
     }
+    #[test]
+    fn tags_reduce_to_the_languages_shared_with_write() {
+        assert_eq!(Language::from_tag("zh-Hant-TW"), Some(Language::ZhHant));
+        assert_eq!(Language::from_tag("zh_TW.UTF-8"), Some(Language::ZhHant));
+        assert_eq!(Language::from_tag("zh-HK"), Some(Language::ZhHant));
+        assert_eq!(Language::from_tag("zh-CN"), Some(Language::Zh));
+        assert_eq!(Language::parse("zh-hant"), Some(Language::ZhHant));
+        assert_eq!(Language::from_tag("sr-Cyrl-RS"), Some(Language::SrCyrl));
+        assert_eq!(Language::parse("sr-cyrl"), Some(Language::SrCyrl));
+        assert_eq!(Language::parse("sr"), Some(Language::Sr), "a saved `sr` stays Latin");
+        for (tag, language) in [
+            ("et-EE", Language::Et),
+            ("hu_HU.UTF-8", Language::Hu),
+            ("bg-BG", Language::Bg),
+            ("sv-SE", Language::Sv),
+            ("hr-HR", Language::Hr),
+            ("ka-GE", Language::Ka),
+            ("az-Latn-AZ", Language::Az),
+        ] {
+            assert_eq!(Language::from_tag(tag), Some(language), "{tag}");
+        }
+        assert_eq!(Language::Ka.tr("Paste Values"), "მნიშვნელობების ჩასმა");
+        assert_eq!(Language::SrCyrl.tr("Paste Values"), "Налепи вредности");
+    }
+
     #[test]
     fn an_unset_language_preference_is_english_until_the_app_applies_the_system_one() {
         // Deserializing never reads the host locale (tests stay deterministic); the desktop app
