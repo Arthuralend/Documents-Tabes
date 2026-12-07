@@ -125,6 +125,11 @@ fn load_prefs(app: &mut SheetApp) {
         && let Ok(p) = serde_json::from_slice(&b)
     {
         app.session.prefs = p;
+        // The default user name of earlier releases (Lusoft's "Таблицы User") reads "Table User",
+        // the app's name, like Write's "Write User"; a name the user chose is kept.
+        if app.session.prefs.user_name == "Таблицы User" {
+            app.session.prefs.user_name = "Table User".into();
+        }
     }
 }
 

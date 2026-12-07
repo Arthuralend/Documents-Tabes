@@ -148,3 +148,11 @@ fn formulas_autosum_runs_on_the_icon_and_opens_its_menu_on_the_label() {
     let last = h.state().session.journal.iter().rev().find(|(id, _)| id == "formulas.autoSum").map(|(_, p)| p.clone());
     assert_eq!(last.and_then(|p| p.get("function").and_then(|f| f.as_str().map(str::to_string))).as_deref(), Some("AVERAGE"));
 }
+
+#[test]
+fn the_ribbon_has_no_automate_tab() {
+    // FantasticSoftware's Table: no Automate tab in the strip (macros stay on Alt+F8).
+    assert!(!gridcraft_ui_egui::ribbon::TABS.contains(&"Automate"));
+    let h = app_at(1440.0, "Home");
+    assert!(h.query_by_label("Automate").is_none());
+}
