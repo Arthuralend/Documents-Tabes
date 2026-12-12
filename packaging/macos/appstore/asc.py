@@ -60,14 +60,24 @@ def call(method, path, body=None, query=None):
         detail = e.read().decode(errors="replace")
         try:
             errs = json.loads(detail).get("errors", [])
-            detail = "; ".join(f"{x.get('title')}: {x.get('detail')}" for x in errs) or detail
+            parts = []
+            for x in errs:
+                parts.append(f"{x.get('title')}: {x.get('detail')}")
+                # What App Review still needs (missing fields), listed per resource.
+                for errors in (x.get("meta", {}).get("associatedErrors") or {}).values():
+                    for a in errors:
+                        parts.append(f"  - {a.get('code')}: {a.get('detail')}")
+            detail = "\n".join(parts) or detail
         except ValueError:
             pass
         fail(f"{method} {path} -> HTTP {e.code}: {detail}")
 
 
 def fail(message):
-    print(f"::error::{message}")
+    first, _, rest = message.partition("\n")
+    print(f"::error::{first}")
+    if rest:
+        print(rest)
     sys.exit(1)
 
 
