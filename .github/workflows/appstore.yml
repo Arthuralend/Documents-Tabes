@@ -10,7 +10,8 @@
 #   APPSTORE_INSTALLER_CERT_P12  base64 of the "Mac Installer Distribution" certificate as .p12
 #   APPSTORE_CERT_PASSWORD       the password both .p12 files were exported with
 #   APPSTORE_PROFILE             base64 of Write's "Mac App Store Connect" provisioning profile
-#   APPSTORE_TABLE_PROFILE       the same for Table (its own App ID, com.fantasticsoftware.table)
+#   APPSTORE_TABLE_PROFILE       the same for Table (optional: without it the workflow registers
+#                                the App ID and makes the profile itself through the API key)
 #   APPSTORE_API_KEY_ID          App Store Connect API key: Key ID
 #   APPSTORE_API_ISSUER          App Store Connect API key: Issuer ID
 #   APPSTORE_API_KEY_P8          App Store Connect API key: the AuthKey_….p8 file's text
@@ -44,13 +45,39 @@ on:
         description: "Upload the build to App Store Connect (otherwise only keep the .pkg)"
         type: boolean
         default: true
+      withdraw:
+        description: "First pull the version out of App Review (to change its build or listing)"
+        type: boolean
+        default: false
+      submit:
+        description: "Submit the version for review with its newest processed build"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
+  withdraw:
+    if: ${{ inputs.withdraw }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pull the version out of review
+        env:
+          APPSTORE_API_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+          APPSTORE_API_ISSUER: ${{ secrets.APPSTORE_API_ISSUER }}
+          APPSTORE_API_KEY_P8: ${{ secrets.APPSTORE_API_KEY_P8 }}
+          BUNDLE_ID: ${{ inputs.bundle_id || (inputs.app == 'table' && 'com.fantasticsoftware.table' || 'com.fantasticsoftware.write') }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          python3 -m pip install -q --break-system-packages pyjwt cryptography 2>/dev/null || python3 -m pip install -q pyjwt cryptography
+          python3 packaging/macos/appstore/asc.py withdraw --bundle-id "$BUNDLE_ID" --version "$VERSION"
+
   listing:
-    if: ${{ inputs.listing }}
+    needs: withdraw
+    if: ${{ always() && inputs.listing && needs.withdraw.result != 'failure' && needs.withdraw.result != 'cancelled' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -92,7 +119,8 @@ jobs:
           rm -f "$KEY"
 
   appstore:
-    if: ${{ inputs.build }}
+    needs: withdraw
+    if: ${{ always() && inputs.build && needs.withdraw.result != 'failure' && needs.withdraw.result != 'cancelled' }}
     runs-on: macos-latest
     timeout-minutes: 150
     steps:
@@ -113,12 +141,14 @@ jobs:
           PROFILE_SECRET: ${{ inputs.app == 'table' && 'APPSTORE_TABLE_PROFILE' || 'APPSTORE_PROFILE' }}
           API_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
           API_KEY_P8: ${{ secrets.APPSTORE_API_KEY_P8 }}
+          API_ISSUER: ${{ secrets.APPSTORE_API_ISSUER }}
+          APP: ${{ inputs.app }}
+          BUNDLE_ID: ${{ inputs.bundle_id || (inputs.app == 'table' && 'com.fantasticsoftware.table' || 'com.fantasticsoftware.write') }}
         run: |
           set -euo pipefail
-          for v in APP_CERT INSTALLER_CERT PROFILE; do
+          for v in APP_CERT INSTALLER_CERT; do
             [ -n "${!v}" ] || { echo "::error::secret for $v is missing (see docs/appstore/README.md)"; exit 1; }
           done
-          [ -n "$PROFILE" ] || { echo "::error::secret $PROFILE_SECRET is missing"; exit 1; }
           KC="$RUNNER_TEMP/appstore.keychain-db"
           KC_PASS="$(openssl rand -hex 24)"
           security create-keychain -p "$KC_PASS" "$KC"
@@ -153,8 +183,22 @@ jobs:
           echo "installer certificates without a key check: $(security find-certificate -a "$KC" | grep -cE '"labl"<blob>="(3rd Party Mac Developer Installer|Mac Installer Distribution)' || true)"
           [ -n "$APP_ID" ] || { echo "::error::no valid Apple Distribution identity in APPSTORE_APP_CERT_P12 (export it with its key, from My Certificates, as .p12)"; exit 1; }
           [ -n "$INSTALLER" ] || { echo "::error::no Mac Installer Distribution identity in APPSTORE_INSTALLER_CERT_P12: export "3rd Party Mac Developer Installer" (not Apple Distribution) with its key, from My Certificates, as .p12"; exit 1; }
-          printf '%s' "$PROFILE" | tr -d ' \r\n\t' | base64 --decode > "$RUNNER_TEMP/write.provisionprofile" 2>/dev/null \
-            || { echo "::error::secret $PROFILE_SECRET is not base64 of the .provisionprofile: copy it again with base64 -i <file> | pbcopy"; exit 1; }
+          if [ -n "$PROFILE" ]; then
+            printf '%s' "$PROFILE" | tr -d ' \r\n\t' | base64 --decode > "$RUNNER_TEMP/write.provisionprofile" 2>/dev/null \
+              || { echo "::error::secret $PROFILE_SECRET is not base64 of the .provisionprofile: copy it again with base64 -i <file> | pbcopy"; exit 1; }
+          else
+            # No profile saved: register the App ID if needed and make a profile for the
+            # certificate just imported, through the API key.
+            [ -n "$API_KEY_ID" ] && [ -n "$API_KEY_P8" ] && [ -n "$API_ISSUER" ] \
+              || { echo "::error::secret $PROFILE_SECRET is missing, and without the API key secrets the profile can't be made"; exit 1; }
+            NAME="FS Office Write"; [ "$APP" = table ] && NAME="FS Office Table"
+            security find-certificate -a -p "$KC" > "$RUNNER_TEMP/certs.pem"
+            python3 -m pip install -q --break-system-packages pyjwt cryptography 2>/dev/null || python3 -m pip install -q pyjwt cryptography
+            APPSTORE_API_KEY_ID="$API_KEY_ID" APPSTORE_API_ISSUER="$API_ISSUER" APPSTORE_API_KEY_P8="$API_KEY_P8" \
+              python3 packaging/macos/appstore/asc.py provision --bundle-id "$BUNDLE_ID" --name "$NAME" \
+              --certs "$RUNNER_TEMP/certs.pem" --sha1 "$APP_ID" --out "$RUNNER_TEMP/write.provisionprofile"
+            rm -f "$RUNNER_TEMP/certs.pem"
+          fi
           if [ -n "$API_KEY_ID" ] && [ -n "$API_KEY_P8" ]; then
             mkdir -p "$HOME/.appstoreconnect/private_keys"
             printf '%s\n' "$API_KEY_P8" > "$HOME/.appstoreconnect/private_keys/AuthKey_${API_KEY_ID}.p8"
@@ -183,3 +227,21 @@ jobs:
         with:
           name: ${{ inputs.app }}-appstore-pkg
           path: out/*.pkg
+
+  submit:
+    needs: [withdraw, listing, appstore]
+    if: ${{ always() && inputs.submit && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Choose the newest build and submit for review
+        env:
+          APPSTORE_API_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+          APPSTORE_API_ISSUER: ${{ secrets.APPSTORE_API_ISSUER }}
+          APPSTORE_API_KEY_P8: ${{ secrets.APPSTORE_API_KEY_P8 }}
+          BUNDLE_ID: ${{ inputs.bundle_id || (inputs.app == 'table' && 'com.fantasticsoftware.table' || 'com.fantasticsoftware.write') }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          python3 -m pip install -q --break-system-packages pyjwt cryptography 2>/dev/null || python3 -m pip install -q pyjwt cryptography
+          python3 packaging/macos/appstore/asc.py submit --bundle-id "$BUNDLE_ID" --version "$VERSION" --wait 100
