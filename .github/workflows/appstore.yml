@@ -137,7 +137,10 @@ jobs:
           APP_CERT: ${{ secrets.APPSTORE_APP_CERT_P12 }}
           INSTALLER_CERT: ${{ secrets.APPSTORE_INSTALLER_CERT_P12 }}
           CERT_PASSWORD: ${{ secrets.APPSTORE_CERT_PASSWORD }}
-          PROFILE: ${{ inputs.app == 'table' && secrets.APPSTORE_TABLE_PROFILE || secrets.APPSTORE_PROFILE }}
+          # Chosen in the script: `app == 'table' && TABLE || WRITE` would give Write's profile
+          # whenever Table's secret is empty.
+          PROFILE_WRITE: ${{ secrets.APPSTORE_PROFILE }}
+          PROFILE_TABLE: ${{ secrets.APPSTORE_TABLE_PROFILE }}
           PROFILE_SECRET: ${{ inputs.app == 'table' && 'APPSTORE_TABLE_PROFILE' || 'APPSTORE_PROFILE' }}
           API_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
           API_KEY_P8: ${{ secrets.APPSTORE_API_KEY_P8 }}
@@ -146,6 +149,7 @@ jobs:
           BUNDLE_ID: ${{ inputs.bundle_id || (inputs.app == 'table' && 'com.fantasticsoftware.table' || 'com.fantasticsoftware.write') }}
         run: |
           set -euo pipefail
+          if [ "$APP" = table ]; then PROFILE="$PROFILE_TABLE"; else PROFILE="$PROFILE_WRITE"; fi
           for v in APP_CERT INSTALLER_CERT; do
             [ -n "${!v}" ] || { echo "::error::secret for $v is missing (see docs/appstore/README.md)"; exit 1; }
           done
