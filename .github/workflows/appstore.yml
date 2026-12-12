@@ -191,7 +191,7 @@ jobs:
             # certificate just imported, through the API key.
             [ -n "$API_KEY_ID" ] && [ -n "$API_KEY_P8" ] && [ -n "$API_ISSUER" ] \
               || { echo "::error::secret $PROFILE_SECRET is missing, and without the API key secrets the profile can't be made"; exit 1; }
-            NAME="FS Office Write"; [ "$APP" = table ] && NAME="FS Office Table"
+            NAME="Fantastic Office Write 2027"; [ "$APP" = table ] && NAME="Fantastic Office Table 2027"
             security find-certificate -a -p "$KC" > "$RUNNER_TEMP/certs.pem"
             python3 -m pip install -q --break-system-packages pyjwt cryptography 2>/dev/null || python3 -m pip install -q pyjwt cryptography
             APPSTORE_API_KEY_ID="$API_KEY_ID" APPSTORE_API_ISSUER="$API_ISSUER" APPSTORE_API_KEY_P8="$API_KEY_P8" \
