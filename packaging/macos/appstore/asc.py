@@ -184,9 +184,46 @@ def withdraw(args):
     fail(f"version {args.version} did not become editable in 30 minutes")
 
 
+REVIEW_FIELDS = ("contactFirstName", "contactLastName", "contactPhone", "contactEmail", "demoAccountRequired", "notes")
+
+
+def prepare(app, v, review_from):
+    """Fills what App Review needs that the API can set: the content rights declaration and the
+    review contact, copied from another app of the team (the contact stays out of the log)."""
+    attrs = call("GET", f"/apps/{app}")["data"]["attributes"]
+    if not attrs.get("contentRightsDeclaration"):
+        call("PATCH", f"/apps/{app}", {"data": {"type": "apps", "id": app, "attributes": {"contentRightsDeclaration": "DOES_NOT_USE_THIRD_PARTY_CONTENT"}}})
+        print("content rights: no third-party content")
+    detail = call("GET", f"/appStoreVersions/{v['id']}/appStoreReviewDetail").get("data")
+    if detail or not review_from:
+        return
+    source_app = app_id(review_from, required=False)
+    if not source_app:
+        return
+    for sv in call("GET", f"/apps/{source_app}/appStoreVersions", query={"filter[platform]": "MAC_OS", "limit": 10})["data"]:
+        src = call("GET", f"/appStoreVersions/{sv['id']}/appStoreReviewDetail").get("data")
+        if not src:
+            continue
+        copied = {k: src["attributes"][k] for k in REVIEW_FIELDS if src["attributes"].get(k) is not None}
+        call(
+            "POST",
+            "/appStoreReviewDetails",
+            {
+                "data": {
+                    "type": "appStoreReviewDetails",
+                    "attributes": copied,
+                    "relationships": {"appStoreVersion": {"data": {"type": "appStoreVersions", "id": v["id"]}}},
+                }
+            },
+        )
+        print("App Review contact: copied from the other app")
+        return
+
+
 def submit(args):
     app = app_id(args.bundle_id)
     v = version(app, args.version)
+    prepare(app, v, args.review_from)
     deadline = time.time() + args.wait * 60
     build = None
     while True:
@@ -260,6 +297,7 @@ def main():
     s.add_argument("--bundle-id", required=True)
     s.add_argument("--version", required=True)
     s.add_argument("--wait", type=int, default=90)
+    s.add_argument("--review-from", default="", help="bundle ID of an app whose App Review contact to copy")
     args = p.parse_args()
     {"provision": provision, "withdraw": withdraw, "submit": submit}[args.cmd](args)
 

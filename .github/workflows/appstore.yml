@@ -248,4 +248,4 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           python3 -m pip install -q --break-system-packages pyjwt cryptography 2>/dev/null || python3 -m pip install -q pyjwt cryptography
-          python3 packaging/macos/appstore/asc.py submit --bundle-id "$BUNDLE_ID" --version "$VERSION" --wait 100
+          python3 packaging/macos/appstore/asc.py submit --bundle-id "$BUNDLE_ID" --version "$VERSION" --wait 100 --review-from com.fantasticsoftware.write
