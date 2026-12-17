@@ -1,9 +1,11 @@
 [package]
 name = "lexicon-sandbox"
 description = "Write: security-scoped bookmarks, so the Mac App Store's sandbox lets Write reopen the documents the user chose (recent documents, a document opened in a new window)"
-version.workspace = true
-edition.workspace = true
-license.workspace = true
+# Explicit rather than inherited: Table builds this crate too, from its own workspace or from
+# a source archive without the Write workspace around it.
+version = "0.8.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
 publish = false
 
 # Not `[lints] workspace = true`: resolving a bookmark and starting access to it are unsafe
