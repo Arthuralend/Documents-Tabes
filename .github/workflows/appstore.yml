@@ -45,6 +45,10 @@ on:
         description: "Upload the build to App Store Connect (otherwise only keep the .pkg)"
         type: boolean
         default: true
+      status:
+        description: "Only report the App Store state of Write and Table"
+        type: boolean
+        default: false
       withdraw:
         description: "First pull the version out of App Review (to change its build or listing)"
         type: boolean
@@ -58,6 +62,23 @@ permissions:
   contents: read
 
 jobs:
+  status:
+    if: ${{ inputs.status }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: App Store state
+        env:
+          APPSTORE_API_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+          APPSTORE_API_ISSUER: ${{ secrets.APPSTORE_API_ISSUER }}
+          APPSTORE_API_KEY_P8: ${{ secrets.APPSTORE_API_KEY_P8 }}
+        run: |
+          python3 -m pip install -q --break-system-packages pyjwt cryptography 2>/dev/null || python3 -m pip install -q pyjwt cryptography
+          for id in com.fantasticsoftware.write com.fantasticsoftware.table; do
+            python3 packaging/macos/appstore/asc.py status --bundle-id "$id"
+          done
+
   withdraw:
     if: ${{ inputs.withdraw }}
     runs-on: ubuntu-latest

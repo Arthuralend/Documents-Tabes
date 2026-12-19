@@ -278,6 +278,21 @@ def submit(args):
     print(f"version {args.version}: submitted for review")
 
 
+def status(args):
+    app = app_id(args.bundle_id, required=False)
+    if not app:
+        print(f"{args.bundle_id}: no app record in App Store Connect")
+        return
+    for v in call("GET", f"/apps/{app}/appStoreVersions", query={"filter[platform]": "MAC_OS", "limit": 5})["data"]:
+        a = v["attributes"]
+        build = call("GET", f"/appStoreVersions/{v['id']}/build").get("data")
+        number = build["attributes"].get("version") if build else "none"
+        print(f"{args.bundle_id} {a.get('versionString')}: {a.get('appVersionState') or a.get('appStoreState')}, build {number}")
+    for s in call("GET", "/reviewSubmissions", query={"filter[app]": app, "filter[platform]": "MAC_OS", "limit": 10})["data"]:
+        a = s["attributes"]
+        print(f"  review submission: {a.get('state')} (submitted {a.get('submittedDate') or '-'})")
+
+
 def main():
     for v in ("APPSTORE_API_KEY_ID", "APPSTORE_API_ISSUER", "APPSTORE_API_KEY_P8"):
         if not os.environ.get(v):
@@ -298,8 +313,10 @@ def main():
     s.add_argument("--version", required=True)
     s.add_argument("--wait", type=int, default=90)
     s.add_argument("--review-from", default="", help="bundle ID of an app whose App Review contact to copy")
+    st = sub.add_parser("status")
+    st.add_argument("--bundle-id", required=True)
     args = p.parse_args()
-    {"provision": provision, "withdraw": withdraw, "submit": submit}[args.cmd](args)
+    {"provision": provision, "withdraw": withdraw, "submit": submit, "status": status}[args.cmd](args)
 
 
 if __name__ == "__main__":
